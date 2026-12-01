@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.Separator?>
+<?import javafx.scene.control.TextArea?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.VBox?>
+<?import javafx.scene.text.Font?>
+
+<VBox maxHeight="-Infinity" maxWidth="-Infinity" minHeight="-Infinity" minWidth="-Infinity" prefHeight="400.0" prefWidth="600.0" style="-fx-spacing: 16; -fx-padding: 24; -fx-pref-width: 700;" xmlns="http://javafx.com/javafx/26" xmlns:fx="http://javafx.com/fxml/1" fx:controller="application.HomeController">
+   <children>
+      <HBox alignment="CENTER_LEFT" prefWidth="200.0">
+         <children>
+            <Label text="SEIS course recommender">
+               <font>
+                  <Font name="System Bold" size="14.0" />
+               </font>
+            </Label>
+            <Region prefWidth="200.0" HBox.hgrow="ALWAYS" />
+            <Label text="Step 1 of 2: your profile" />
+         </children>
+      </HBox>
+      <Label text="Tell us about yourself">
+         <font>
+            <Font name="System Bold" size="16.0" />
+         </font>
+      </Label>
+      <Label text="Add the courses you've finished and what you want to learn next." />
+      <Label text="Completed courses">
+         <font>
+            <Font name="System Bold" size="14.0" />
+         </font>
+      </Label>
+      <VBox fx:id="courseRowsBox" prefWidth="100.0" spacing="8.0" />
+      <Button mnemonicParsing="false" onAction="#onAddCourse" text="+ Add another course" />
+      <Label text="Your interests">
+         <font>
+            <Font name="System Bold" size="14.0" />
+         </font>
+      </Label>
+      <TextArea fx:id="interestsArea" prefHeight="200.0" prefRowCount="3" prefWidth="200.0" promptText="Machine learning, cloud computing, backend development" wrapText="true" />
+      <Label text="Separate topics with commas or write a sentence." />
+      <Separator prefWidth="200.0" />
+      <HBox alignment="CENTER_RIGHT" prefHeight="100.0" prefWidth="200.0" spacing="8.0">
+         <children>
+            <Button fx:id="clearButton" mnemonicParsing="false" onAction="#onClear" text="Clear" />
+            <Button fx:id="findButton" mnemonicParsing="false" onAction="#onFindCourses" text="Find courses" />
+         </children>
+      </HBox>
+   </children>
+</VBox>

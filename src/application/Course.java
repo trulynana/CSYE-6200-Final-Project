@@ -52,6 +52,10 @@ public class Course {
     public List<List<Prerequisite>> getPrerequisites() {
     	return prerequisites;
     }
+    
+    public String getCode() {
+        return CourseReader.SUBJECT_CODES.get(subject) + " " + courseNumber;
+    }
 
     @Override
     public String toString() {
