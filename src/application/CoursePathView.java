@@ -2,6 +2,7 @@ package application;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -14,7 +15,6 @@ import javafx.application.Application;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
-import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
@@ -33,12 +33,11 @@ public class CoursePathView extends Application {
 	private static final String DARK = "#111827";
 	private static final String GRAY = "#6B7280";
 
-	// The course currently selected for demonstration.
-	// Nana's page can pass a different course number later.
+	// Standalone preview uses INFO 7390; integrated use receives Nana's selection.
 	private String selectedCourseNumber = "INFO 7390";
-
-	// DEMO DATA ONLY: Student's completed courses and grades.
-	// Replace this with actual student input during integration.
+	private StudentProfile studentProfile;
+	private RankedCourse rankedCourse;
+	private Runnable onBack;
 	private final Map<String, String> completedCourses = new HashMap<>();
 
 	private final Map<String, Course> courseIndex = new HashMap<>();
@@ -55,19 +54,46 @@ public class CoursePathView extends Application {
 		}
 	}
 
-	// Optional constructor for future page integration.
+	/** Standalone preview constructor (demo data only). */
 	public CoursePathView() {
 	}
 
+	/** Standalone preview of a specified course. */
 	public CoursePathView(String courseNumber) {
 		this.selectedCourseNumber = courseNumber;
 	}
 
+	/** Use this constructor when Nana opens the page from Course List. */
+	public CoursePathView(StudentProfile profile, RankedCourse selection) {
+		this(profile, selection, null);
+	}
+
+	/** Optional back callback should restore Nana's existing results scene. */
+	public CoursePathView(StudentProfile profile, RankedCourse selection, Runnable backAction) {
+		if (profile == null || selection == null || selection.getCode() == null
+				|| selection.getCode().isBlank()) {
+			throw new IllegalArgumentException("Student profile and selected course are required.");
+		}
+		this.studentProfile = profile;
+		this.rankedCourse = selection;
+		this.selectedCourseNumber = selection.getCode();
+		this.onBack = backAction;
+	}
+
 	@Override
 	public void start(Stage stage) {
-
-		// Temporary sample student record
-		completedCourses.put("INFO 5100", "A");
+		completedCourses.clear();
+		if (studentProfile == null) {
+			// Demo only: a standalone launch needs an example student.
+			completedCourses.put("INFO 5100", "A");
+		} else {
+			for (CompletedCourse completed : studentProfile.getCompletedCourses()) {
+				if (completed != null && completed.getCourse() != null) {
+					String code = normalizeCode(completed.getCourse().getCode());
+					completedCourses.put(code, completed.getGrade());
+				}
+			}
+		}
 
 		try {
 			loadCourseData();
@@ -130,7 +156,13 @@ public class CoursePathView extends Application {
 				+ "-fx-background-radius: 7;" + "-fx-text-fill: " + DARK + ";" + "-fx-font-size: 12px;"
 				+ "-fx-padding: 5 12;" + "-fx-cursor: hand;");
 
-		backButton.setOnAction(e -> openCourseList(stage));
+		backButton.setOnAction(e -> {
+			if (onBack != null) {
+				onBack.run();
+			} else {
+				showMessage("Back to results", "The results-page navigation will be connected by Nana.");
+			}
+		});
 
 		// ================= TARGET COURSE =================
 
@@ -207,7 +239,7 @@ public class CoursePathView extends Application {
 			} else if (i == 1) {
 				positions.add(80.0);
 			} else {
-				positions.add(80.0 + (i - 1) * 155.0);
+				positions.add(80.0 + (i - 1) * 185.0);
 			}
 		}
 
@@ -315,7 +347,18 @@ public class CoursePathView extends Application {
 
 		CourseReader reader = new CourseReader();
 
-		courseCatalog = reader.read(Path.of("csye_courses.csv"), Path.of("info_courses.csv"));
+		List<Path> csvPaths = new ArrayList<>();
+		for (String filename : List.of("csye_courses.csv", "info_courses.csv",
+				"damg_courses.csv", "tele_courses.csv")) {
+			Path path = Path.of(filename);
+			if (Files.exists(path)) {
+				csvPaths.add(path);
+			}
+		}
+		if (csvPaths.isEmpty()) {
+			throw new IOException("No course CSV files found in the project working directory.");
+		}
+		courseCatalog = reader.read(csvPaths.toArray(new Path[0]));
 
 		courseIndex.clear();
 
@@ -330,7 +373,7 @@ public class CoursePathView extends Application {
 			for (Course course : entry.getValue()) {
 				String key = subjectCode + " " + course.getCourseNumber();
 
-				courseIndex.put(key.trim().toUpperCase(), course);
+				courseIndex.put(normalizeCode(key), course);
 			}
 		}
 	}
@@ -340,27 +383,33 @@ public class CoursePathView extends Application {
 			return null;
 		}
 
-		return courseIndex.get(courseNumber.trim().toUpperCase());
+		return courseIndex.get(normalizeCode(courseNumber));
 	}
 
 	private String fullNumber(Course course) {
-
 		String subjectCode = CourseReader.SUBJECT_CODES.get(course.getSubject());
+		if (subjectCode == null || subjectCode.isBlank()) {
+			return normalizeCode(course.getCode());
+		}
+		return normalizeCode(subjectCode + " " + course.getCourseNumber());
+	}
 
-		return subjectCode + " " + course.getCourseNumber();
+	private String normalizeCode(String code) {
+		if (code == null) return "";
+		return code.trim().toUpperCase().replaceAll("\\s+", " ");
 	}
 
 	// ================= PREREQUISITE LOGIC =================
 
 	private boolean hasRequiredGrade(String courseNumber, String requiredGrade) {
 
-		String actual = completedCourses.get(courseNumber);
+		String actual = completedCourses.get(normalizeCode(courseNumber));
 
 		if (actual == null) {
 			return false;
 		}
 
-		return gradeValue(actual) >= gradeValue(requiredGrade);
+		return gradeValue(actual) > 0 && gradeValue(actual) >= gradeValue(requiredGrade);
 	}
 
 	private int gradeValue(String grade) {
@@ -736,12 +785,12 @@ public class CoursePathView extends Application {
 		HBox topRow = new HBox(10, courseName, spacer, badge);
 		topRow.setAlignment(Pos.CENTER_LEFT);
 
-		// The mockup uses interest-match tags, not the whole CSV description.
-		// This INFO 7390 text is a temporary UI example until the team's AI
-		// recommender supplies actual tags for the selected course.
 		String detailsText;
-		if ("INFO 7390".equals(fullNumber(course))) {
-			detailsText = "Matched on: machine learning, models, data";
+		if (rankedCourse != null && !rankedCourse.getMatchedOn().isEmpty()) {
+			detailsText = "Matched on: " + String.join(", ", rankedCourse.getMatchedOn());
+		} else if (studentProfile != null && studentProfile.getInterests() != null
+				&& !studentProfile.getInterests().isBlank()) {
+			detailsText = "Your interests: " + studentProfile.getInterests();
 		} else {
 			detailsText = "Target course: " + course.getTitle();
 		}
@@ -792,39 +841,6 @@ public class CoursePathView extends Application {
 		}
 
 		return hours + " credits";
-	}
-
-	// ================= BACK NAVIGATION =================
-
-	private void openCourseList(Stage stage) {
-
-		try {
-
-			Class<?> pageClass = Class.forName("application.CourseListPage");
-
-			Object page = pageClass.getDeclaredConstructor().newInstance();
-
-			if (page instanceof Application) {
-
-				((Application) page).start(stage);
-				return;
-			}
-
-			if (page instanceof Parent) {
-
-				Scene scene = new Scene((Parent) page, 850, 720);
-
-				stage.setScene(scene);
-				return;
-			}
-
-			showMessage("Course List Page",
-					"CourseListPage was found, but its " + "navigation method still needs " + "to be connected.");
-
-		} catch (Exception ex) {
-
-			showMessage("Course List Page", "Nana's CourseListPage is not " + "connected yet.");
-		}
 	}
 
 	private void showMessage(String title, String message) {
