@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.LinkedHashSet;
 
 import javafx.application.Application;
 import javafx.geometry.Insets;
@@ -41,6 +42,8 @@ public class CoursePathView extends Application {
 	private final Map<String, String> completedCourses = new HashMap<>();
 
 	private final Map<String, Course> courseIndex = new HashMap<>();
+    private final Map<String, List<Course>> duplicateCodes = new LinkedHashMap<>();
+    private final Set<String> missingPrerequisites = new LinkedHashSet<>();
 
 	private Map<String, List<Course>> courseCatalog;
 
@@ -109,7 +112,10 @@ public class CoursePathView extends Application {
 			return;
 		}
 
-		List<PathStep> path = buildCoursePath(target);
+		missingPrerequisites.clear();
+        // Check prerequisite references, including any intermediate requirements.
+        checkMissingPrerequisites(target, new HashSet<>());
+        List<PathStep> path = buildCoursePath(target);
 
 		boolean eligible = prerequisitesSatisfied(target);
 
@@ -201,6 +207,9 @@ public class CoursePathView extends Application {
 		summary.setWrapText(true);
 		summary.setStyle("-fx-font-size: 12px;" + "-fx-text-fill: #475569;");
 
+        if (!missingPrerequisites.isEmpty() && !eligible) {
+            summary.setText("Some prerequisite information is missing. Confirm the requirements in the official catalog before planning your path.");
+        }
 		VBox courseInfo = new VBox(9, courseTitleRow, summary);
 
 		// ================= PREREQUISITE RULE =================
@@ -326,7 +335,27 @@ public class CoursePathView extends Application {
 
 		VBox footerBox = new VBox(12, footerLine, footer);
 
-		content.getChildren().addAll(backButton, courseInfo, ruleCard, pathTitle, timeline, footerBox);
+        // Inform the user instead of silently hiding missing / duplicate data.
+        VBox dataWarnings = new VBox(6);
+        if (!missingPrerequisites.isEmpty()) {
+            Label missingLabel = new Label("Course information unavailable for: "
+                    + String.join(", ", missingPrerequisites)
+                    + ". Please confirm requirements with the official catalog or advisor.");
+            missingLabel.setWrapText(true);
+            missingLabel.setStyle("-fx-text-fill: #92400E; -fx-font-size: 12px;");
+            dataWarnings.getChildren().add(missingLabel);
+        }
+        String selectedKey = normalizeCode(selectedCourseNumber);
+        if (duplicateCodes.containsKey(selectedKey)) {
+            Label ambiguousLabel = new Label("Multiple classes share " + selectedKey
+                    + ". Showing the first CSV entry; the Course List must pass a unique title/section to distinguish Special Topics.");
+            ambiguousLabel.setWrapText(true);
+            ambiguousLabel.setStyle("-fx-text-fill: #92400E; -fx-font-size: 12px;");
+            dataWarnings.getChildren().add(ambiguousLabel);
+        }
+        content.getChildren().addAll(backButton, courseInfo, ruleCard);
+        if (!dataWarnings.getChildren().isEmpty()) content.getChildren().add(dataWarnings);
+        content.getChildren().addAll(pathTitle, timeline, footerBox);
 
 		page.getChildren().addAll(header, headerLine, content);
 
@@ -361,6 +390,7 @@ public class CoursePathView extends Application {
 		courseCatalog = reader.read(csvPaths.toArray(new Path[0]));
 
 		courseIndex.clear();
+        duplicateCodes.clear();
 
 		for (Map.Entry<String, List<Course>> entry : courseCatalog.entrySet()) {
 
@@ -373,10 +403,38 @@ public class CoursePathView extends Application {
 			for (Course course : entry.getValue()) {
 				String key = subjectCode + " " + course.getCourseNumber();
 
-				courseIndex.put(normalizeCode(key), course);
+                String normalizedKey = normalizeCode(key);
+                Course previous = courseIndex.putIfAbsent(normalizedKey, course);
+                if (previous != null) {
+                    duplicateCodes.computeIfAbsent(normalizedKey, k -> {
+                        List<Course> list = new ArrayList<>();
+                        list.add(previous);
+                        return list;
+                    }).add(course);
+                    System.err.println("WARNING: Duplicate course code " + normalizedKey
+                            + " (" + previous.getTitle() + " / " + course.getTitle() + ")");
+                }
 			}
 		}
 	}
+
+    /** Collects unresolved references without treating them as completed courses. */
+    private void checkMissingPrerequisites(Course course, Set<String> visited) {
+        if (!visited.add(fullNumber(course))) return;
+        List<List<Prerequisite>> groups = course.getPrerequisites();
+        if (groups == null) return;
+        for (List<Prerequisite> group : groups) {
+            for (Prerequisite requirement : group) {
+                String code = normalizeCode(requirement.getCourseNumber());
+                Course required = findCourse(code);
+                if (required == null && !hasRequiredGrade(code, requirement.getMinGrade())) {
+                    missingPrerequisites.add(code);
+                } else if (required != null) {
+                    checkMissingPrerequisites(required, visited);
+                }
+            }
+        }
+    }
 
 	private Course findCourse(String courseNumber) {
 		if (courseNumber == null) {
