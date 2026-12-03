@@ -11,6 +11,8 @@ import java.util.List;
 import java.util.Map;
 
 public class CourseReader {
+	static Map<String, List<Course>> courseCatalog;
+	
 	
 	public static final Map<String, String> SUBJECT_CODES = Map.of(
 	        "Computer Systems Engineering", "CSYE",
@@ -20,9 +22,11 @@ public class CourseReader {
 
     public static void main(String[] args) throws IOException {
     	// Read CSV files with courses for each subject and populate the course catalog
-        Map<String, List<Course>> courseCatalog = new CourseReader().read(
+    		courseCatalog = new CourseReader().read(
                 Path.of("csye_courses.csv"),
-                Path.of("info_courses.csv"));
+                Path.of("info_courses.csv"),
+                Path.of("damg_courses.csv"),
+                Path.of("tele_courses.csv"));
 
         // Display the course catalog
         for (Map.Entry<String, List<Course>> entry : courseCatalog.entrySet()) {
@@ -42,7 +46,7 @@ public class CourseReader {
         System.out.println("Getting one course...\n" + first);
     }
 
-    /** Reads one or more CSV files and groups every course by its subject (e.g. "CSYE"). */
+    /** Reads one or more CSV files and groups every course by its subject (e.g. "CSYE") */
     public Map<String, List<Course>> read(Path... files) throws IOException {
         Map<String, List<Course>> subjectCourses = new HashMap<>();
         for (Path file : files) {
@@ -60,7 +64,7 @@ public class CourseReader {
         return subjectCourses;
     }
 
-    /** Read a CSV file and return an List of Course objects from courses in that file*/
+    /** Read a CSV file and return an List of Course objects from courses in that file */
     private List<Course> readFile(Path file) throws IOException {
         String text = readText(file).replace("\uFEFF", "").replace("\r\n", "\n");
         List<List<String>> rows = parseCSV(text);
@@ -73,10 +77,10 @@ public class CourseReader {
         }
 
         List<Course> courses = new ArrayList<>();
-        for (int r = 1; r < rows.size(); r++) {          // r = 1 skips the header row
+        for (int r = 1; r < rows.size(); r++) {  // r = 1 skips the header row
             List<String> row = rows.get(r);
             if (String.join("", row).isBlank()) {
-                continue;                                // skip empty rows
+                continue;  // skip empty rows
             }
             courses.add(new Course(
                     		get(row, col, "courseNumber"),
@@ -91,7 +95,7 @@ public class CourseReader {
         return courses;
     }
 
-    /** UTF-8, falling back to Windows-1252 (Excel's plain "CSV" export). */
+    /** UTF-8, falling back to Windows-1252 (Excel's plain "CSV" export) */
     private static String readText(Path file) throws IOException {
         try {
             return Files.readString(file);
