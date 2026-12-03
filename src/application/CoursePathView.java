@@ -1,3 +1,4 @@
+
 package application;
 
 import java.io.IOException;
@@ -143,12 +144,13 @@ public class CoursePathView extends Application {
 
 		eligibility.setStyle(eligible ? badgeStyle("#DCFCE7", "#166534") : badgeStyle("#FEE2E2", "#B91C1C"));
 
-		Region titleSpacer = new Region();
-		HBox.setHgrow(titleSpacer, Priority.ALWAYS);
-
-		HBox courseTitleRow = new HBox(12, courseName, titleSpacer, eligibility);
+		// Keep the red eligibility badge immediately after the title.
+		HBox courseTitleRow = new HBox(10, courseName, eligibility);
 		courseTitleRow.setAlignment(Pos.CENTER_LEFT);
-		HBox.setHgrow(courseName, Priority.ALWAYS);
+		courseTitleRow.setFillHeight(false);
+		// Let the title wrap only when necessary, without pushing the badge to the far
+		// right.
+		courseName.setMaxWidth(520);
 
 		int remaining = countRemaining(path, target);
 
@@ -215,11 +217,15 @@ public class CoursePathView extends Application {
 			double lastY = positions.get(positions.size() - 1);
 
 			Region timelineLine = new Region();
+			timelineLine.setManaged(false);
 			timelineLine.setStyle("-fx-background-color: #D1D5DB;");
-
-			timelineLine.resizeRelocate(11.5, 12.5, 2, lastY);
-
+			// Draw one uninterrupted line behind all three circular markers.
+			// Its endpoints sit inside the first and last circles, so the line
+			// appears to meet each circle without a gap.
+			timelineLine.setPrefSize(2, lastY);
+			timelineLine.relocate(11.5, 12.5);
 			iconColumn.getChildren().add(timelineLine);
+			timelineLine.toBack();
 		}
 
 		int stepNumber = 1;
@@ -731,13 +737,17 @@ public class CoursePathView extends Application {
 		HBox topRow = new HBox(10, courseName, spacer, badge);
 		topRow.setAlignment(Pos.CENTER_LEFT);
 
-		String description = course.getDescription();
-
-		if (description == null || description.isBlank()) {
-			description = "Target course";
+		// The mockup uses interest-match tags, not the whole CSV description.
+		// This INFO 7390 text is a temporary UI example until the team's AI
+		// recommender supplies actual tags for the selected course.
+		String detailsText;
+		if ("INFO 7390".equals(fullNumber(course))) {
+			detailsText = "Matched on: machine learning, models, data";
+		} else {
+			detailsText = "Target course: " + course.getTitle();
 		}
 
-		Label details = new Label(description);
+		Label details = new Label(detailsText);
 		details.setWrapText(true);
 		details.setMaxHeight(45);
 		details.setStyle("-fx-font-size: 12px;" + "-fx-text-fill: " + GRAY + ";");
