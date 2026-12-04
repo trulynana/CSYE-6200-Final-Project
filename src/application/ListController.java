@@ -2,64 +2,117 @@ package application;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import com.google.gson.Gson;
 import javafx.fxml.FXML;
+import javafx.fxml.FXMLLoader;
+import javafx.geometry.Insets;
+import javafx.scene.Parent;
+import javafx.scene.Scene;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.VBox;
 
-public class ListController extends CourseReader {
+public class ListController {
 
 	@FXML
-	public ListView<Course> myCoursesListView;
+	private ListView<RankedCourse> myCoursesListView;
+
+	@FXML
+	private HBox interestsRow;
+
+	@FXML
+	private Button btnEditProfile;
+
+	@FXML
+	Label coursesCompleted;
+
+	StudentProfile profile;
+	RankingResult myResult;
+	Course courseInfo;
+
+	private Parent root;
+	FXMLLoader loader;
+	HomeController homeController;
+
 	
-
-	public void onLoadCLicked() throws IOException {
-		// Clear the View of Courses
-		myCoursesListView.getItems().clear();
-		
-
-		// Read all CSV files
-		Map<String, List<Course>> catalog = new CourseReader().read(
-				Path.of("csye_courses.csv"),
-				Path.of("info_courses.csv"), 
-				Path.of("damg_courses.csv"), 
-				Path.of("tele_courses.csv"));
-
-		CourseReader.courseCatalog = catalog;
-
-		// Add Courses to Course Catalog with "Fetch Courses" Button
-		for (List<Course> courses : catalog.values()) {
-			myCoursesListView.getItems().addAll(courses);
-
-		}
-		
-		// For each ListCell, update the format
-		myCoursesListView.setCellFactory(courseslv -> new ListCell<Course>() {
-
-
-			@Override
-			protected void updateItem(Course c, boolean empty) {
-				super.updateItem(c, empty);
-				if (empty || c == null) {
-					setGraphic(null);
-					return;
-				}
-				
-					String code = CourseReader.SUBJECT_CODES.get(c.getSubject());
-					setText(code + " " + c.getCourseNumber() + " - " + c.getTitle() + 
-							"\n" + "Prereqs: " + c.getPrerequisites() + 
-							"\n" + "Locations " + String.join(" · ", c.getCampuses()) + 
-							"\n" + "Credits: " + c.getHours() + " credits");
-				}
-			
-
-		});
+	// Go Back to the Home Page
+	@FXML
+	private void backToProfile() throws IOException {
+		Scene scene = btnEditProfile.getScene();
+		loader = new FXMLLoader(getClass().getResource("Home.fxml"));
+		root = loader.load();
+		homeController = loader.getController();
+		scene.setRoot(root);
 	}
 
-	// Click the Clear Button to Clear courses
-	public void clearList() {
-		myCoursesListView.getItems().clear();
+	// Create a cell factory with the new ListCell 
+	// Structure the ListCell with the RankedCourse type for the Course List
+	@FXML
+	private void initialize() {
+
+		myCoursesListView.setCellFactory(courses -> new ListCell<RankedCourse>() {
+			private Label courseCode = new Label();
+			private Label matches = new Label();
+			private VBox courseCell = new VBox();
+			private HBox buttonBox = new HBox();
+			
+			// Button to View Path of Needed Classes
+			// TODO - Open a new UI Component from each button (may need to make this a global variable)
+			private Button btnViewPath = new Button("View Path");
+
+			{
+				
+				buttonBox.getChildren().addAll(btnViewPath);
+				courseCell.getChildren().addAll(courseCode, matches, btnViewPath);
+				courseCell.setPadding(new Insets(10, 10, 10, 10));
+			}
+
+			// When called, update each list cell with the recommended course
+			@Override
+			protected void updateItem(RankedCourse course, boolean empty) {
+				super.updateItem(course, empty);
+				if (empty || course == null) {
+					setGraphic(null);
+					return;
+				} else {
+					courseCode.setText(course.getCode());
+					course.getMatchedOn().toString();
+					matches.setText("Matched on: " + String.join(", ", course.getMatchedOn()));
+					setGraphic(courseCell);
+				}
+			}
+
+		});
+
+	}
+
+	// return the ranked results into the CourseList
+	protected void getSuggested(StudentProfile myProfile, RankingResult myResults) throws IOException {
+		// Make sure HBox is cleared
+		interestsRow.getChildren().clear();
+
+		if (myProfile.getCompletedCourses().size() < 2) {
+			coursesCompleted.setText("1 Course Completed");
+		} else {
+			coursesCompleted.setText(myProfile.getCompletedCourses().size() + " Courses Completed");
+		}
+
+		for (String myTag : myResults.getTags()) {
+			Label interest = new Label(myTag);
+			interestsRow.getChildren().add(interest);
+		}
+
+		for (RankedCourse rankings : myResults.getRanked()) {
+			myCoursesListView.getItems().addAll(rankings);
+
+		}
+
 	}
 
 }

@@ -18,7 +18,7 @@ public class Main extends Application {
 	public void start(Stage primaryStage) {
 		try {
 			Parent root = FXMLLoader.load(getClass().getResource("Home.fxml"));
-//			Parent root = FXMLLoader.load(getClass().getResource("CourseList.fxml"));
+		//	Parent root = FXMLLoader.load(getClass().getResource("CourseList.fxml"));
 			
 			Scene scene = new Scene(root, SCENE_WIDTH, SCENE_HEIGHT);
 			

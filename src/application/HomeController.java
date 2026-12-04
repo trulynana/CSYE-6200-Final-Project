@@ -11,7 +11,10 @@ import java.util.Set;
 
 import javafx.concurrent.Task;
 import javafx.fxml.FXML;
+import javafx.fxml.FXMLLoader;
 import javafx.scene.Node;
+import javafx.scene.Parent;
+import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.TextArea;
@@ -35,6 +38,14 @@ public class HomeController {
     private List<Course> allCourses = List.of();  // every course in the catalog, sorted by code, used for autocomplete
 
     private CourseRanker ranker;  // is null if the ranker couldn't be set up (e.g. a missing API key)
+    
+    // Nana's Implementation for Communication Between Scenes:
+    private Parent root;
+    FXMLLoader loader;
+    ListController listController;
+    
+    
+    
 
     @FXML
     private void initialize() {
@@ -112,7 +123,7 @@ public class HomeController {
         }
 
         StudentProfile profile = new StudentProfile(completed, interests);
-        findRecommendations(profile);
+        findRecommendations(profile); 
     }
 
     /** Calls the AI on a background thread so the window doesn't freeze while waiting */
@@ -129,7 +140,32 @@ public class HomeController {
         // These two run back on the JavaFX thread, so it's safe to update the UI here.
         task.setOnSucceeded(e -> {
             setBusy(false);
+            
+            // Get the scene the find button is on
+            Scene scene = findButton.getScene();
+            loader = new FXMLLoader(getClass().getResource("CourseList.fxml"));
+            
+            try {
+				root = loader.load();
+			} catch (IOException e1) {
+				// TODO Auto-generated catch block
+				e1.printStackTrace();
+			}
+            
+            // retrieve listController instance 
+             listController = loader.getController();
+             
+             // change the scene
+             scene.setRoot(root);
             showResults(profile, task.getValue());
+            try {
+				listController.getSuggested(profile, task.getValue());
+			} catch (IOException e1) {
+				// TODO Auto-generated catch block
+				e1.printStackTrace();
+			}
+            
+            
         });
         task.setOnFailed(e -> {
             setBusy(false);
@@ -141,6 +177,7 @@ public class HomeController {
         Thread thread = new Thread(task);
         thread.setDaemon(true);  // don't keep the app running after the window closes
         thread.start();
+        
     }
 
     private void showResults(StudentProfile profile, RankingResult result) {
@@ -150,6 +187,7 @@ public class HomeController {
         for (int i = 0; i < result.getRanked().size(); i++) {
             System.out.println((i + 1) + ". " + result.getRanked().get(i));
         }
+        
     }
 
     private void setBusy(boolean busy) {
