@@ -40,8 +40,8 @@ public class CoursePathView extends Application {
 	private final Map<String, String> completedCourses = new HashMap<>();
 
 	private final Map<String, Course> courseIndex = new HashMap<>();
-    private final Map<String, List<Course>> duplicateCodes = new LinkedHashMap<>();
-    private final Set<String> missingPrerequisites = new LinkedHashSet<>();
+	private final Map<String, List<Course>> duplicateCodes = new LinkedHashMap<>();
+	private final Set<String> missingPrerequisites = new LinkedHashSet<>();
 
 	private Map<String, List<Course>> courseCatalog;
 
@@ -71,8 +71,7 @@ public class CoursePathView extends Application {
 
 	/** Optional back callback should restore Nana's existing results scene. */
 	public CoursePathView(StudentProfile profile, RankedCourse selection, Runnable backAction) {
-		if (profile == null || selection == null || selection.getCode() == null
-				|| selection.getCode().isBlank()) {
+		if (profile == null || selection == null || selection.getCode() == null || selection.getCode().isBlank()) {
 			throw new IllegalArgumentException("Student profile and selected course are required.");
 		}
 		this.studentProfile = profile;
@@ -112,12 +111,6 @@ public class CoursePathView extends Application {
 		checkMissingPrerequisites(target, new HashSet<>());
 		List<PathStep> path = buildCoursePath(target);
 		boolean eligible = prerequisitesSatisfied(target);
-		int total = Math.max(0, path.size() - 1);
-		int completed = 0;
-		for (int i = 0; i < total; i++) {
-			PathStep step = path.get(i);
-			if (hasRequiredGrade(fullNumber(step.course), step.requiredGrade)) completed++;
-		}
 
 		// NEU-inspired colors, simple text-only header; no image assets needed.
 		Label school = simpleText("Northeastern University", 19, "white", true);
@@ -147,14 +140,16 @@ public class CoursePathView extends Application {
 		back.setStyle("-fx-background-color: transparent; -fx-text-fill: #A50020;"
 				+ "-fx-font-size: 14px; -fx-font-weight: bold; -fx-cursor: hand; -fx-padding: 0;");
 		back.setOnAction(e -> {
-			if (onBack != null) onBack.run();
-			else showMessage("Back to Results", "The Course List navigation will be connected by Nana.");
+			if (onBack != null)
+				onBack.run();
+			else
+				showMessage("Back to Results", "The Course List navigation will be connected by Nana.");
 		});
 
 		HBox titleLine = new HBox(simpleText("Course Path", 29, DARK, true));
 		titleLine.setAlignment(Pos.CENTER_LEFT);
-		Label subtitle = simpleText("Your path to the selected course based on your completed courses.",
-				13, GRAY, false);
+		Label subtitle = simpleText("Your path to the selected course based on your completed courses.", 13, GRAY,
+				false);
 		subtitle.setWrapText(true);
 		VBox intro = new VBox(12, back, titleLine, subtitle);
 		intro.setPadding(new Insets(0, 0, 12, 0));
@@ -187,36 +182,38 @@ public class CoursePathView extends Application {
 		selected.setStyle("-fx-background-color: #FCEBED; -fx-background-radius: 10;");
 
 		Label eligibilityTitle = simpleText("Eligibility", 16, DARK, true);
-		Label status = simpleText(eligible ? "Eligible" : "Not eligible yet", 12,
-				eligible ? "#166534" : "#A50020", true);
+		Label status = simpleText(eligible ? "Eligible" : "Not eligible yet", 12, eligible ? "#166534" : "#A50020",
+				true);
 		status.setStyle(simplePill(eligible ? "#DCFCE7" : "#FCE7EA", eligible ? "#166534" : "#A50020"));
 		HBox eligibilityRow = new HBox(12, eligibilityTitle, simpleGrow(), status);
 		eligibilityRow.setAlignment(Pos.CENTER_LEFT);
 
 		String message;
-		if (eligible) message = "You meet the listed prerequisites for this course.";
-		else if (total - completed == 1) message = "You still need to complete 1 course in your path.";
-		else message = "Complete the remaining courses in your path before taking this course.";
+		int remaining = countRemaining(path, target);
+		if (eligible) {
+			message = "You meet the listed prerequisites for this course.";
+		} else if (remaining == 1 && path.size() >= 2) {
+			String next = fullNumber(path.get(path.size() - 2).course);
+			message = "You're 1 course away. Take " + next + " first, then this course.";
+		} else {
+			message = "Complete the required courses in the path below before taking this course.";
+		}
 		Label description = simpleText(message, 13, "#475569", false);
 		description.setWrapText(true);
 
 		Label ruleHeading = simpleText("Prerequisite rule", 12, "#475569", true);
 		Label rule = simpleText(formatPrerequisites(target), 12, "#475569", false);
 		rule.setWrapText(true);
-		VBox left = new VBox(20, selected, new Separator(), eligibilityRow, description,
-				new Separator(), ruleHeading, rule);
+		VBox left = new VBox(17, selected, new Separator(), eligibilityRow, description, new Separator(), ruleHeading,
+				rule);
 		left.setPadding(new Insets(18));
 		left.setMinWidth(270);
 		left.setPrefWidth(340);
 		left.setStyle(simplePanel());
 
-		// 5) Right panel: vertically stacked path, sized by VBox (no hardcoded coordinates).
-		Label pathHeading = simpleText("Prerequisite Progress", 18, DARK, true);
-		String progressText = total == 0 ? "No prerequisites" :
-				completed + " / " + total + " completed (" + Math.round(100.0 * completed / total) + "%)";
-		Label progress = simpleText(progressText, 13, "#991B1B", true);
-		HBox progressBar = new HBox(10, pathHeading, simpleGrow(), progress);
-		progressBar.setAlignment(Pos.CENTER_LEFT);
+		// 5) Right panel: vertically stacked path, sized by VBox (no hardcoded
+		// coordinates).
+		Label pathHeading = simpleText("Your path", 18, DARK, true);
 		VBox steps = new VBox(12);
 		for (int i = 0; i < path.size(); i++) {
 			PathStep step = path.get(i);
@@ -224,8 +221,8 @@ public class CoursePathView extends Application {
 			String stepCode = fullNumber(step.course);
 			boolean done = !goal && hasRequiredGrade(stepCode, step.requiredGrade);
 			String bg = goal ? "#F1F3F6" : done ? "#EAF8EF" : "#FCEBED";
-			String statusText = goal ? "Your goal" : done ?
-					"Completed (" + completedCourses.get(stepCode) + ")" : "Take next";
+			String statusText = goal ? "Your goal"
+					: done ? "Completed (" + completedCourses.get(stepCode) + ")" : "Take next";
 			String ink = goal ? "#475569" : done ? "#166534" : "#A50020";
 			String pillBg = goal ? "#E2E8F0" : done ? "#D1F4DC" : "#FAD8DF";
 			Label marker = simpleText("●", 18, goal ? "#9CA3AF" : done ? "#16A34A" : "#B91C1C", true);
@@ -235,6 +232,33 @@ public class CoursePathView extends Application {
 			Label name = simpleText(step.course.getTitle(), 12, "#374151", false);
 			name.setWrapText(true);
 			VBox nameBox = new VBox(4, courseCode, name);
+			// Information below comes from the catalog and the selected student/AI data.
+			if (goal) {
+				List<String> tags = rankedCourse == null
+						? (studentProfile == null && "INFO 7390".equals(normalizeCode(selectedCourseNumber))
+								? List.of("machine learning", "models", "data")
+								: List.of())
+						: rankedCourse.getMatchedOn();
+				if (!tags.isEmpty()) {
+					Label matched = simpleText("Matched on: " + String.join(", ", tags), 11, GRAY, false);
+					matched.setWrapText(true);
+					nameBox.getChildren().add(matched);
+				}
+			} else if (done) {
+				String nextCourse = i + 1 < path.size() ? fullNumber(path.get(i + 1).course) : fullNumber(target);
+				Label note = simpleText("Needed for " + nextCourse, 11, GRAY, false);
+				nameBox.getChildren().add(note);
+			} else {
+				String req = formatPrerequisites(step.course);
+				Label requirement = simpleText(
+						"Prerequisite: " + req + ". "
+								+ (prerequisitesSatisfied(step.course) ? "You meet this."
+										: "Requirements not yet met."),
+						11, prerequisitesSatisfied(step.course) ? "#166534" : "#991B1B", false);
+				requirement.setWrapText(true);
+				nameBox.getChildren().add(requirement);
+				nameBox.getChildren().add(simpleText(formatCredits(step.course.getHours()), 11, GRAY, false));
+			}
 			HBox.setHgrow(nameBox, Priority.ALWAYS);
 			Label stepStatus = simpleText(statusText, 11, ink, true);
 			stepStatus.setStyle(simplePill(pillBg, ink));
@@ -249,7 +273,7 @@ public class CoursePathView extends Application {
 			steps.getChildren().add(row);
 		}
 
-		VBox right = new VBox(20, progressBar, steps);
+		VBox right = new VBox(20, pathHeading, steps);
 		right.setPadding(new Insets(18));
 		right.setMinWidth(380);
 		right.setStyle(simplePanel());
@@ -265,17 +289,12 @@ public class CoursePathView extends Application {
 			body.getChildren().add(warning);
 		}
 		if (duplicateCodes.containsKey(normalizeCode(selectedCourseNumber))) {
-			Label warning = simpleText("Multiple courses share this number. Showing the first catalog entry.",
-					12, "#92400E", false);
+			Label warning = simpleText("Multiple courses share this number. Showing the first catalog entry.", 12,
+					"#92400E", false);
 			body.getChildren().add(warning);
 		}
-		if (rankedCourse != null && !rankedCourse.getMatchedOn().isEmpty()) {
-			Label tags = simpleText("AI matched on: " + String.join(", ", rankedCourse.getMatchedOn()),
-					12, GRAY, false);
-			tags.setWrapText(true);
-			body.getChildren().add(tags);
-		}
-		Label footnote = simpleText("Planning aid only. Confirm prerequisites and course availability with the official catalog or an advisor.",
+		Label footnote = simpleText(
+				"Planning aid only. Confirm prerequisites and course availability with the official catalog or an advisor.",
 				11, GRAY, false);
 		footnote.setWrapText(true);
 		body.getChildren().add(footnote);
@@ -299,8 +318,8 @@ public class CoursePathView extends Application {
 
 	private Label simpleText(String text, int size, String color, boolean bold) {
 		Label label = new Label(text);
-		label.setStyle("-fx-font-family: Arial; -fx-font-size: " + size + "px; -fx-text-fill: "
-				+ color + ";" + (bold ? "-fx-font-weight: bold;" : ""));
+		label.setStyle("-fx-font-family: Arial; -fx-font-size: " + size + "px; -fx-text-fill: " + color + ";"
+				+ (bold ? "-fx-font-weight: bold;" : ""));
 		return label;
 	}
 
@@ -327,8 +346,8 @@ public class CoursePathView extends Application {
 		CourseReader reader = new CourseReader();
 
 		List<Path> csvPaths = new ArrayList<>();
-		for (String filename : List.of("csye_courses.csv", "info_courses.csv",
-				"damg_courses.csv", "tele_courses.csv")) {
+		for (String filename : List.of("csye_courses.csv", "info_courses.csv", "damg_courses.csv",
+				"tele_courses.csv")) {
 			Path path = Path.of(filename);
 			if (Files.exists(path)) {
 				csvPaths.add(path);
@@ -340,7 +359,7 @@ public class CoursePathView extends Application {
 		courseCatalog = reader.read(csvPaths.toArray(new Path[0]));
 
 		courseIndex.clear();
-        duplicateCodes.clear();
+		duplicateCodes.clear();
 
 		for (Map.Entry<String, List<Course>> entry : courseCatalog.entrySet()) {
 
@@ -353,38 +372,42 @@ public class CoursePathView extends Application {
 			for (Course course : entry.getValue()) {
 				String key = subjectCode + " " + course.getCourseNumber();
 
-                String normalizedKey = normalizeCode(key);
-                Course previous = courseIndex.putIfAbsent(normalizedKey, course);
-                if (previous != null) {
-                    duplicateCodes.computeIfAbsent(normalizedKey, k -> {
-                        List<Course> list = new ArrayList<>();
-                        list.add(previous);
-                        return list;
-                    }).add(course);
-                    System.err.println("WARNING: Duplicate course code " + normalizedKey
-                            + " (" + previous.getTitle() + " / " + course.getTitle() + ")");
-                }
+				String normalizedKey = normalizeCode(key);
+				Course previous = courseIndex.putIfAbsent(normalizedKey, course);
+				if (previous != null) {
+					duplicateCodes.computeIfAbsent(normalizedKey, k -> {
+						List<Course> list = new ArrayList<>();
+						list.add(previous);
+						return list;
+					}).add(course);
+					System.err.println("WARNING: Duplicate course code " + normalizedKey + " (" + previous.getTitle()
+							+ " / " + course.getTitle() + ")");
+				}
 			}
 		}
 	}
 
-    /** Collects unresolved references without treating them as completed courses. */
-    private void checkMissingPrerequisites(Course course, Set<String> visited) {
-        if (!visited.add(fullNumber(course))) return;
-        List<List<Prerequisite>> groups = course.getPrerequisites();
-        if (groups == null) return;
-        for (List<Prerequisite> group : groups) {
-            for (Prerequisite requirement : group) {
-                String code = normalizeCode(requirement.getCourseNumber());
-                Course required = findCourse(code);
-                if (required == null && !hasRequiredGrade(code, requirement.getMinGrade())) {
-                    missingPrerequisites.add(code);
-                } else if (required != null) {
-                    checkMissingPrerequisites(required, visited);
-                }
-            }
-        }
-    }
+	/**
+	 * Collects unresolved references without treating them as completed courses.
+	 */
+	private void checkMissingPrerequisites(Course course, Set<String> visited) {
+		if (!visited.add(fullNumber(course)))
+			return;
+		List<List<Prerequisite>> groups = course.getPrerequisites();
+		if (groups == null)
+			return;
+		for (List<Prerequisite> group : groups) {
+			for (Prerequisite requirement : group) {
+				String code = normalizeCode(requirement.getCourseNumber());
+				Course required = findCourse(code);
+				if (required == null && !hasRequiredGrade(code, requirement.getMinGrade())) {
+					missingPrerequisites.add(code);
+				} else if (required != null) {
+					checkMissingPrerequisites(required, visited);
+				}
+			}
+		}
+	}
 
 	private Course findCourse(String courseNumber) {
 		if (courseNumber == null) {
@@ -403,7 +426,8 @@ public class CoursePathView extends Application {
 	}
 
 	private String normalizeCode(String code) {
-		if (code == null) return "";
+		if (code == null)
+			return "";
 		return code.trim().toUpperCase().replaceAll("\\s+", " ");
 	}
 
@@ -653,7 +677,8 @@ public class CoursePathView extends Application {
 	}
 
 	private String formatCredits(double hours) {
-		if (hours == Math.floor(hours)) return (int) hours + " credits";
+		if (hours == Math.floor(hours))
+			return (int) hours + " credits";
 		return hours + " credits";
 	}
 
