@@ -15,7 +15,6 @@ import java.util.LinkedHashSet;
 import javafx.application.Application;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
@@ -23,10 +22,9 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Separator;
 import javafx.scene.layout.*;
-import javafx.scene.paint.Color;
-import javafx.scene.shape.SVGPath;
-import javafx.scene.text.Text;
-import javafx.scene.text.TextFlow;
+import javafx.scene.shape.Circle;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
 import javafx.stage.Stage;
 
 public class CoursePathView extends Application {
@@ -87,13 +85,12 @@ public class CoursePathView extends Application {
 	public void start(Stage stage) {
 		completedCourses.clear();
 		if (studentProfile == null) {
-			// Demo only: a standalone launch needs an example student.
+			// Standalone preview only. Real values come from StudentProfile.
 			completedCourses.put("INFO 5100", "A");
 		} else {
-			for (CompletedCourse completed : studentProfile.getCompletedCourses()) {
-				if (completed != null && completed.getCourse() != null) {
-					String code = normalizeCode(completed.getCourse().getCode());
-					completedCourses.put(code, completed.getGrade());
+			for (CompletedCourse item : studentProfile.getCompletedCourses()) {
+				if (item != null && item.getCourse() != null) {
+					completedCourses.put(normalizeCode(item.getCourse().getCode()), item.getGrade());
 				}
 			}
 		}
@@ -106,268 +103,221 @@ public class CoursePathView extends Application {
 		}
 
 		Course target = findCourse(selectedCourseNumber);
-
 		if (target == null) {
-			showMessage("Course not found", "Cannot find " + selectedCourseNumber + " in the CSV course catalog.");
+			showMessage("Course not found", "Cannot find " + selectedCourseNumber + " in the course catalog.");
 			return;
 		}
 
 		missingPrerequisites.clear();
-        // Check prerequisite references, including any intermediate requirements.
-        checkMissingPrerequisites(target, new HashSet<>());
-        List<PathStep> path = buildCoursePath(target);
-
+		checkMissingPrerequisites(target, new HashSet<>());
+		List<PathStep> path = buildCoursePath(target);
 		boolean eligible = prerequisitesSatisfied(target);
+		int total = Math.max(0, path.size() - 1);
+		int completed = 0;
+		for (int i = 0; i < total; i++) {
+			PathStep step = path.get(i);
+			if (hasRequiredGrade(fullNumber(step.course), step.requiredGrade)) completed++;
+		}
 
-		// ================= PAGE =================
-
-		VBox page = new VBox(0);
-		page.setStyle("-fx-background-color: white;");
-
-		// ================= HEADER =================
-
-		SVGPath hat = new SVGPath();
-		hat.setContent("M2 8 L12 3 L22 8 L12 13 Z " + "M6 10 V16 Q12 20 18 16 V10 " + "M22 8 V16");
-		hat.setFill(Color.TRANSPARENT);
-		hat.setStroke(Color.web("#2563EB"));
-		hat.setStrokeWidth(1.6);
-		hat.setScaleX(1.0);
-
-		Label logoText = new Label("SEIS course recommender");
-		logoText.setStyle("-fx-font-size: 14px;" + "-fx-font-weight: bold;");
-
-		HBox logo = new HBox(11, hat, logoText);
-		logo.setAlignment(Pos.CENTER_LEFT);
-
-		Label pageTitle = new Label("Path to a course");
-		pageTitle.setStyle("-fx-font-size: 12px;" + "-fx-text-fill: #64748B;");
-
-		Region headerSpace = new Region();
-		HBox.setHgrow(headerSpace, Priority.ALWAYS);
-
-		HBox header = new HBox(10, logo, headerSpace, pageTitle);
+		// NEU-inspired colors, simple text-only header; no image assets needed.
+		Label school = simpleText("Northeastern University", 19, "white", true);
+		Label appName = simpleText("SEIS Course Recommender", 23, "white", true);
+		Region divider = new Region();
+		divider.setPrefSize(1, 37);
+		divider.setMinWidth(1);
+		divider.setStyle("-fx-background-color: rgba(255,255,255,0.65);");
+		HBox header = new HBox(26, school, divider, appName);
 		header.setAlignment(Pos.CENTER_LEFT);
-		header.setPadding(new Insets(18, 26, 18, 26));
+		header.setPadding(new Insets(19, 28, 19, 28));
+		header.setStyle("-fx-background-color: #A50020;");
 
-		Separator headerLine = new Separator();
+		// The sidebar has just one item, not a complete second navigation system.
+		Label sideLabel = simpleText("Result", 14, "white", true);
+		sideLabel.setPadding(new Insets(13, 15, 13, 15));
+		sideLabel.setMaxWidth(Double.MAX_VALUE);
+		sideLabel.setStyle("-fx-background-color: #A50020; -fx-background-radius: 9;"
+				+ "-fx-text-fill: white; -fx-font-size: 14px; -fx-font-weight: bold;");
+		VBox sidebar = new VBox(sideLabel);
+		sidebar.setPadding(new Insets(40, 12, 12, 12));
+		sidebar.setPrefWidth(178);
+		sidebar.setMinWidth(178);
+		sidebar.setStyle("-fx-background-color: #101010;");
 
-		// ================= CONTENT =================
-
-		VBox content = new VBox(20);
-		content.setPadding(new Insets(22, 28, 25, 28));
-
-		Button backButton = new Button("← Back to results");
-
-		backButton.setStyle("-fx-background-color: white;" + "-fx-border-color: #D1D5DB;" + "-fx-border-radius: 7;"
-				+ "-fx-background-radius: 7;" + "-fx-text-fill: " + DARK + ";" + "-fx-font-size: 12px;"
-				+ "-fx-padding: 5 12;" + "-fx-cursor: hand;");
-
-		backButton.setOnAction(e -> {
-			if (onBack != null) {
-				onBack.run();
-			} else {
-				showMessage("Back to results", "The results-page navigation will be connected by Nana.");
-			}
+		Button back = new Button("← Back to Results");
+		back.setStyle("-fx-background-color: transparent; -fx-text-fill: #A50020;"
+				+ "-fx-font-size: 14px; -fx-font-weight: bold; -fx-cursor: hand; -fx-padding: 0;");
+		back.setOnAction(e -> {
+			if (onBack != null) onBack.run();
+			else showMessage("Back to Results", "The Course List navigation will be connected by Nana.");
 		});
 
-		// ================= TARGET COURSE =================
+		HBox titleLine = new HBox(simpleText("Course Path", 29, DARK, true));
+		titleLine.setAlignment(Pos.CENTER_LEFT);
+		Label subtitle = simpleText("Your path to the selected course based on your completed courses.",
+				13, GRAY, false);
+		subtitle.setWrapText(true);
+		VBox intro = new VBox(12, back, titleLine, subtitle);
+		intro.setPadding(new Insets(0, 0, 12, 0));
 
-		Label courseName = new Label(fullNumber(target) + ": " + target.getTitle());
-
-		courseName.setWrapText(true);
-		courseName.setStyle("-fx-font-size: 18px;" + "-fx-font-weight: bold;" + "-fx-text-fill: " + DARK + ";");
-
-		Label eligibility = new Label(eligible ? "Eligible" : "Not eligible yet");
-
-		eligibility.setStyle(eligible ? badgeStyle("#DCFCE7", "#166534") : badgeStyle("#FEE2E2", "#B91C1C"));
-
-		// Keep the red eligibility badge immediately after the title.
-		HBox courseTitleRow = new HBox(10, courseName, eligibility);
-		courseTitleRow.setAlignment(Pos.CENTER_LEFT);
-		courseTitleRow.setFillHeight(false);
-		// Let the title wrap only when necessary, without pushing the badge to the far
-		// right.
-		courseName.setMaxWidth(520);
-
-		int remaining = countRemaining(path, target);
-
-		String summaryText;
-
-		if (eligible) {
-			summaryText = "You meet the listed prerequisites for this course.";
-		} else if (remaining == 1 && path.size() >= 2) {
-			String next = fullNumber(path.get(path.size() - 2).course);
-
-			summaryText = "You're 1 course away. Take " + next + " first, then this course.";
-		} else {
-			summaryText = "Complete the required courses in the path " + "below before taking this course.";
+		// One optional circular campus photo at the top-right (no external libraries).
+		// Put the supplied PNG in project-root assets/neu-campus-circle.png.
+		HBox introRow = new HBox(20, intro);
+		introRow.setAlignment(Pos.CENTER_LEFT);
+		HBox.setHgrow(intro, Priority.ALWAYS);
+		Path photoPath = Path.of("assets", "neu-campus-circle.png");
+		if (Files.isRegularFile(photoPath)) {
+			ImageView campusPhoto = new ImageView(new Image(photoPath.toUri().toString()));
+			campusPhoto.setFitWidth(112);
+			campusPhoto.setFitHeight(112);
+			campusPhoto.setPreserveRatio(false);
+			campusPhoto.setClip(new Circle(56, 56, 56));
+			introRow.getChildren().add(campusPhoto);
 		}
 
-		Label summary = new Label(summaryText);
-		summary.setWrapText(true);
-		summary.setStyle("-fx-font-size: 12px;" + "-fx-text-fill: #475569;");
+		// 4) Left panel: actual course, credits, eligibility and prerequisite rule.
+		Label code = simpleText(fullNumber(target), 26, DARK, true);
+		Label courseTitle = simpleText(target.getTitle(), 14, DARK, false);
+		courseTitle.setWrapText(true);
+		Label credits = simpleText(formatCredits(target.getHours()), 12, "#991B1B", true);
+		credits.setStyle(simplePill("#FCE7EA", "#991B1B"));
+		HBox courseTop = new HBox(10, code, simpleGrow(), credits);
+		courseTop.setAlignment(Pos.CENTER_LEFT);
+		VBox selected = new VBox(7, courseTop, courseTitle);
+		selected.setPadding(new Insets(18));
+		selected.setStyle("-fx-background-color: #FCEBED; -fx-background-radius: 10;");
 
-        if (!missingPrerequisites.isEmpty() && !eligible) {
-            summary.setText("Some prerequisite information is missing. Confirm the requirements in the official catalog before planning your path.");
-        }
-		VBox courseInfo = new VBox(9, courseTitleRow, summary);
+		Label eligibilityTitle = simpleText("Eligibility", 16, DARK, true);
+		Label status = simpleText(eligible ? "Eligible" : "Not eligible yet", 12,
+				eligible ? "#166534" : "#A50020", true);
+		status.setStyle(simplePill(eligible ? "#DCFCE7" : "#FCE7EA", eligible ? "#166534" : "#A50020"));
+		HBox eligibilityRow = new HBox(12, eligibilityTitle, simpleGrow(), status);
+		eligibilityRow.setAlignment(Pos.CENTER_LEFT);
 
-		// ================= PREREQUISITE RULE =================
+		String message;
+		if (eligible) message = "You meet the listed prerequisites for this course.";
+		else if (total - completed == 1) message = "You still need to complete 1 course in your path.";
+		else message = "Complete the remaining courses in your path before taking this course.";
+		Label description = simpleText(message, 13, "#475569", false);
+		description.setWrapText(true);
 
-		Label ruleTitle = new Label("Prerequisite rule");
-		ruleTitle.setStyle("-fx-font-size: 12px;" + "-fx-text-fill: " + GRAY + ";");
-
-		Label rule = new Label(formatPrerequisites(target));
+		Label ruleHeading = simpleText("Prerequisite rule", 12, "#475569", true);
+		Label rule = simpleText(formatPrerequisites(target), 12, "#475569", false);
 		rule.setWrapText(true);
-		rule.setStyle("-fx-font-size: 13px;" + "-fx-text-fill: " + DARK + ";");
+		VBox left = new VBox(20, selected, new Separator(), eligibilityRow, description,
+				new Separator(), ruleHeading, rule);
+		left.setPadding(new Insets(18));
+		left.setMinWidth(270);
+		left.setPrefWidth(340);
+		left.setStyle(simplePanel());
 
-		VBox ruleCard = new VBox(6, ruleTitle, rule);
-		ruleCard.setPadding(new Insets(16));
-		ruleCard.setStyle("-fx-background-color: #F8F9FA;" + "-fx-background-radius: 8;");
-
-		// ================= PATH TITLE =================
-
-		Label pathTitle = new Label("Your path");
-		pathTitle.setStyle("-fx-font-size: 14px;" + "-fx-font-weight: bold;");
-
-		// ================= TIMELINE =================
-
-		Pane iconColumn = new Pane();
-		iconColumn.setMinWidth(25);
-		iconColumn.setPrefWidth(25);
-		iconColumn.setMaxWidth(25);
-
-		Pane cardsColumn = new Pane();
-		HBox.setHgrow(cardsColumn, Priority.ALWAYS);
-
-		List<Double> positions = new ArrayList<>();
-
+		// 5) Right panel: vertically stacked path, sized by VBox (no hardcoded coordinates).
+		Label pathHeading = simpleText("Prerequisite Progress", 18, DARK, true);
+		String progressText = total == 0 ? "No prerequisites" :
+				completed + " / " + total + " completed (" + Math.round(100.0 * completed / total) + "%)";
+		Label progress = simpleText(progressText, 13, "#991B1B", true);
+		HBox progressBar = new HBox(10, pathHeading, simpleGrow(), progress);
+		progressBar.setAlignment(Pos.CENTER_LEFT);
+		VBox steps = new VBox(12);
 		for (int i = 0; i < path.size(); i++) {
-			if (i == 0) {
-				positions.add(0.0);
-			} else if (i == 1) {
-				positions.add(80.0);
-			} else {
-				positions.add(80.0 + (i - 1) * 185.0);
-			}
-		}
-
-		// Line behind the icons.
-		if (positions.size() > 1) {
-			double lastY = positions.get(positions.size() - 1);
-
-			Region timelineLine = new Region();
-			timelineLine.setManaged(false);
-			timelineLine.setStyle("-fx-background-color: #D1D5DB;");
-			// Draw one uninterrupted line behind all three circular markers.
-			// Its endpoints sit inside the first and last circles, so the line
-			// appears to meet each circle without a gap.
-			timelineLine.setPrefSize(2, lastY);
-			timelineLine.relocate(11.5, 12.5);
-			iconColumn.getChildren().add(timelineLine);
-			timelineLine.toBack();
-		}
-
-		int stepNumber = 1;
-
-		for (int i = 0; i < path.size(); i++) {
-
 			PathStep step = path.get(i);
-			Course course = step.course;
-
-			boolean isGoal = i == path.size() - 1;
-
-			String code = fullNumber(course);
-
-			boolean completed = hasRequiredGrade(code, step.requiredGrade);
-
-			double y = positions.get(i);
-
-			Node icon;
-			Node card;
-
-			if (isGoal) {
-				icon = createGoalIcon();
-				card = createGoalCard(course);
-
-			} else if (completed) {
-				icon = createCompletedIcon();
-
-				String neededFor = i + 1 < path.size() ? fullNumber(path.get(i + 1).course) : fullNumber(target);
-
-				card = createCompletedRow(course, completedCourses.get(code), neededFor);
-
-			} else {
-				icon = createNumberIcon(stepNumber++);
-				card = createNextCard(course);
-			}
-
-			icon.relocate(0, y);
-			card.relocate(0, y);
-
-			iconColumn.getChildren().add(icon);
-			cardsColumn.getChildren().add(card);
-
-			if (card instanceof Region) {
-				Region cardRegion = (Region) card;
-
-				cardRegion.prefWidthProperty().bind(cardsColumn.widthProperty());
-			}
+			boolean goal = i == path.size() - 1;
+			String stepCode = fullNumber(step.course);
+			boolean done = !goal && hasRequiredGrade(stepCode, step.requiredGrade);
+			String bg = goal ? "#F1F3F6" : done ? "#EAF8EF" : "#FCEBED";
+			String statusText = goal ? "Your goal" : done ?
+					"Completed (" + completedCourses.get(stepCode) + ")" : "Take next";
+			String ink = goal ? "#475569" : done ? "#166534" : "#A50020";
+			String pillBg = goal ? "#E2E8F0" : done ? "#D1F4DC" : "#FAD8DF";
+			Label marker = simpleText("●", 18, goal ? "#9CA3AF" : done ? "#16A34A" : "#B91C1C", true);
+			marker.setMinWidth(28);
+			marker.setAlignment(Pos.CENTER);
+			Label courseCode = simpleText(stepCode, 15, DARK, true);
+			Label name = simpleText(step.course.getTitle(), 12, "#374151", false);
+			name.setWrapText(true);
+			VBox nameBox = new VBox(4, courseCode, name);
+			HBox.setHgrow(nameBox, Priority.ALWAYS);
+			Label stepStatus = simpleText(statusText, 11, ink, true);
+			stepStatus.setStyle(simplePill(pillBg, ink));
+			HBox rowContent = new HBox(12, nameBox, stepStatus);
+			rowContent.setAlignment(Pos.CENTER_LEFT);
+			rowContent.setPadding(new Insets(14));
+			rowContent.setStyle("-fx-background-color: " + bg + "; -fx-background-radius: 9;");
+			HBox row = new HBox(10, marker, rowContent);
+			row.setAlignment(Pos.CENTER_LEFT);
+			HBox.setHgrow(rowContent, Priority.ALWAYS);
+			rowContent.setMaxWidth(Double.MAX_VALUE);
+			steps.getChildren().add(row);
 		}
 
-		double finalHeight = positions.isEmpty() ? 100 : positions.get(positions.size() - 1) + 110;
+		VBox right = new VBox(20, progressBar, steps);
+		right.setPadding(new Insets(18));
+		right.setMinWidth(380);
+		right.setStyle(simplePanel());
+		HBox.setHgrow(right, Priority.ALWAYS);
+		HBox columns = new HBox(16, left, right);
+		columns.setAlignment(Pos.TOP_LEFT);
 
-		iconColumn.setPrefHeight(finalHeight);
-		cardsColumn.setPrefHeight(finalHeight);
+		VBox body = new VBox(18, introRow, columns);
+		if (!missingPrerequisites.isEmpty()) {
+			Label warning = simpleText("Course data missing: " + String.join(", ", missingPrerequisites)
+					+ ". Please check the official catalog.", 12, "#92400E", false);
+			warning.setWrapText(true);
+			body.getChildren().add(warning);
+		}
+		if (duplicateCodes.containsKey(normalizeCode(selectedCourseNumber))) {
+			Label warning = simpleText("Multiple courses share this number. Showing the first catalog entry.",
+					12, "#92400E", false);
+			body.getChildren().add(warning);
+		}
+		if (rankedCourse != null && !rankedCourse.getMatchedOn().isEmpty()) {
+			Label tags = simpleText("AI matched on: " + String.join(", ", rankedCourse.getMatchedOn()),
+					12, GRAY, false);
+			tags.setWrapText(true);
+			body.getChildren().add(tags);
+		}
+		Label footnote = simpleText("Planning aid only. Confirm prerequisites and course availability with the official catalog or an advisor.",
+				11, GRAY, false);
+		footnote.setWrapText(true);
+		body.getChildren().add(footnote);
+		body.setPadding(new Insets(25));
+		body.setStyle("-fx-background-color: #FAFAFB;");
 
-		HBox timeline = new HBox(14, iconColumn, cardsColumn);
-		timeline.setAlignment(Pos.TOP_LEFT);
+		ScrollPane scroller = new ScrollPane(body);
+		scroller.setFitToWidth(true);
+		scroller.setStyle("-fx-background-color: #FAFAFB; -fx-background: #FAFAFB;");
+		BorderPane content = new BorderPane();
+		content.setLeft(sidebar);
+		content.setCenter(scroller);
+		BorderPane root = new BorderPane();
+		root.setTop(header);
+		root.setCenter(content);
 
-		// ================= FOOTER =================
-
-		Separator footerLine = new Separator();
-
-		Label footer = new Label("ⓘ  This is a planning aid. Confirm prerequisites, "
-				+ "waivers, and course availability with the " + "official catalog or your advisor.");
-
-		footer.setWrapText(true);
-		footer.setStyle("-fx-text-fill: #9CA3AF;" + "-fx-font-size: 11px;");
-
-		VBox footerBox = new VBox(12, footerLine, footer);
-
-        // Inform the user instead of silently hiding missing / duplicate data.
-        VBox dataWarnings = new VBox(6);
-        if (!missingPrerequisites.isEmpty()) {
-            Label missingLabel = new Label("Course information unavailable for: "
-                    + String.join(", ", missingPrerequisites)
-                    + ". Please confirm requirements with the official catalog or advisor.");
-            missingLabel.setWrapText(true);
-            missingLabel.setStyle("-fx-text-fill: #92400E; -fx-font-size: 12px;");
-            dataWarnings.getChildren().add(missingLabel);
-        }
-        String selectedKey = normalizeCode(selectedCourseNumber);
-        if (duplicateCodes.containsKey(selectedKey)) {
-            Label ambiguousLabel = new Label("Multiple classes share " + selectedKey
-                    + ". Showing the first CSV entry; the Course List must pass a unique title/section to distinguish Special Topics.");
-            ambiguousLabel.setWrapText(true);
-            ambiguousLabel.setStyle("-fx-text-fill: #92400E; -fx-font-size: 12px;");
-            dataWarnings.getChildren().add(ambiguousLabel);
-        }
-        content.getChildren().addAll(backButton, courseInfo, ruleCard);
-        if (!dataWarnings.getChildren().isEmpty()) content.getChildren().add(dataWarnings);
-        content.getChildren().addAll(pathTitle, timeline, footerBox);
-
-		page.getChildren().addAll(header, headerLine, content);
-
-		ScrollPane scrollPane = new ScrollPane(page);
-		scrollPane.setFitToWidth(true);
-		scrollPane.setStyle("-fx-background-color: white;" + "-fx-background: white;");
-
-		Scene scene = new Scene(scrollPane, 850, 720);
-
-		stage.setTitle("SEIS Course Recommender");
-		stage.setScene(scene);
+		stage.setTitle("SEIS Course Recommender - Course Path");
+		stage.setScene(new Scene(root, 1110, 720));
 		stage.show();
+	}
+
+	private Label simpleText(String text, int size, String color, boolean bold) {
+		Label label = new Label(text);
+		label.setStyle("-fx-font-family: Arial; -fx-font-size: " + size + "px; -fx-text-fill: "
+				+ color + ";" + (bold ? "-fx-font-weight: bold;" : ""));
+		return label;
+	}
+
+	private Region simpleGrow() {
+		Region spacer = new Region();
+		HBox.setHgrow(spacer, Priority.ALWAYS);
+		return spacer;
+	}
+
+	private String simplePill(String background, String foreground) {
+		return "-fx-background-color: " + background + "; -fx-text-fill: " + foreground
+				+ "; -fx-background-radius: 20; -fx-padding: 6 10; -fx-font-size: 11px; -fx-font-weight: bold;";
+	}
+
+	private String simplePanel() {
+		return "-fx-background-color: white; -fx-background-radius: 13;"
+				+ " -fx-border-color: #E5E7EB; -fx-border-radius: 13; -fx-border-width: 1;";
 	}
 
 	// ================= CSV DATA =================
@@ -702,209 +652,13 @@ public class CoursePathView extends Application {
 		return count;
 	}
 
-	// ================= ICONS =================
-
-	private Node createCompletedIcon() {
-
-		Label check = new Label("✓");
-		check.setAlignment(Pos.CENTER);
-		check.setMinSize(25, 25);
-		check.setMaxSize(25, 25);
-
-		check.setStyle("-fx-background-color: #BBF7D0;" + "-fx-background-radius: 50%;" + "-fx-text-fill: #15803D;"
-				+ "-fx-font-size: 15px;" + "-fx-font-weight: bold;");
-
-		return check;
-	}
-
-	private Node createNumberIcon(int number) {
-
-		Label label = new Label(String.valueOf(number));
-
-		label.setAlignment(Pos.CENTER);
-		label.setMinSize(25, 25);
-		label.setMaxSize(25, 25);
-
-		label.setStyle("-fx-background-color: #DBEAFE;" + "-fx-border-color: #60A5FA;" + "-fx-border-width: 1.5;"
-				+ "-fx-border-radius: 50%;" + "-fx-background-radius: 50%;" + "-fx-text-fill: #2563EB;"
-				+ "-fx-font-weight: bold;");
-
-		return label;
-	}
-
-	private Node createGoalIcon() {
-
-		SVGPath shape = new SVGPath();
-
-		shape.setContent("M5 3 V21 " + "M5 4 Q9 2 12 5 Q16 8 20 5 " + "V14 Q16 17 12 14 Q9 11 5 13");
-
-		shape.setFill(Color.TRANSPARENT);
-		shape.setStroke(Color.WHITE);
-		shape.setStrokeWidth(1.5);
-		shape.setScaleX(0.70);
-		shape.setScaleY(0.70);
-
-		StackPane flag = new StackPane(shape);
-		flag.setMinSize(25, 25);
-		flag.setPrefSize(25, 25);
-		flag.setMaxSize(25, 25);
-
-		flag.setStyle("-fx-background-color: " + DARK + ";" + "-fx-background-radius: 50%;");
-
-		return flag;
-	}
-
-	// ================= PATH CARDS =================
-
-	private HBox createCompletedRow(Course course, String grade, String neededFor) {
-
-		Label code = boldLabel(fullNumber(course));
-		Label title = grayLabel(course.getTitle());
-
-		HBox nameRow = new HBox(9, code, title);
-		nameRow.setAlignment(Pos.CENTER_LEFT);
-
-		Label note = new Label("Needed for " + neededFor);
-
-		note.setStyle("-fx-font-size: 11px;" + "-fx-text-fill: #9CA3AF;");
-
-		VBox text = new VBox(5, nameRow, note);
-
-		Label badge = new Label("Completed, " + grade);
-		badge.setStyle(badgeStyle("#DCFCE7", "#166534"));
-
-		Region spacer = new Region();
-		HBox.setHgrow(spacer, Priority.ALWAYS);
-
-		HBox row = new HBox(14, text, spacer, badge);
-		row.setAlignment(Pos.TOP_LEFT);
-
-		return row;
-	}
-
-	private VBox createNextCard(Course course) {
-
-		Label code = boldLabel(fullNumber(course));
-		Label title = grayLabel(course.getTitle());
-
-		HBox courseName = new HBox(9, code, title);
-		courseName.setAlignment(Pos.CENTER_LEFT);
-
-		Label badge = new Label("Take next");
-		badge.setStyle(badgeStyle("#DBEAFE", "#1D4ED8"));
-
-		Region spacer = new Region();
-		HBox.setHgrow(spacer, Priority.ALWAYS);
-
-		HBox topRow = new HBox(10, courseName, spacer, badge);
-		topRow.setAlignment(Pos.CENTER_LEFT);
-
-		Text prerequisite = new Text("Prerequisite: " + formatPrerequisites(course) + ". ");
-
-		prerequisite.setFill(Color.web("#475569"));
-
-		Text satisfied = new Text(prerequisitesSatisfied(course) ? "You meet this." : "Requirements not yet met.");
-
-		satisfied.setFill(prerequisitesSatisfied(course) ? Color.web("#16A34A") : Color.web("#B91C1C"));
-
-		satisfied.setStyle("-fx-font-weight: bold;");
-
-		TextFlow rule = new TextFlow(prerequisite, satisfied);
-		rule.setStyle("-fx-font-size: 12px;");
-
-		Label credits = grayLabel(formatCredits(course.getHours()));
-
-		VBox card = new VBox(9, topRow, rule, credits);
-
-		card.setPadding(new Insets(16));
-		card.setMinHeight(Region.USE_PREF_SIZE);
-		card.setMaxHeight(Region.USE_PREF_SIZE);
-
-		card.setStyle("-fx-background-color: white;" + "-fx-border-color: #93C5FD;" + "-fx-border-radius: 10;"
-				+ "-fx-background-radius: 10;");
-
-		return card;
-	}
-
-	private VBox createGoalCard(Course course) {
-
-		Label code = boldLabel(fullNumber(course));
-		Label title = grayLabel(course.getTitle());
-
-		HBox courseName = new HBox(9, code, title);
-		courseName.setAlignment(Pos.CENTER_LEFT);
-
-		Label badge = new Label("Your goal");
-		badge.setStyle(badgeStyle("#F3F4F6", DARK));
-
-		Region spacer = new Region();
-		HBox.setHgrow(spacer, Priority.ALWAYS);
-
-		HBox topRow = new HBox(10, courseName, spacer, badge);
-		topRow.setAlignment(Pos.CENTER_LEFT);
-
-		String detailsText;
-		if (rankedCourse != null && !rankedCourse.getMatchedOn().isEmpty()) {
-			detailsText = "Matched on: " + String.join(", ", rankedCourse.getMatchedOn());
-		} else if (studentProfile != null && studentProfile.getInterests() != null
-				&& !studentProfile.getInterests().isBlank()) {
-			detailsText = "Your interests: " + studentProfile.getInterests();
-		} else {
-			detailsText = "Target course: " + course.getTitle();
-		}
-
-		Label details = new Label(detailsText);
-		details.setWrapText(true);
-		details.setMaxHeight(45);
-		details.setStyle("-fx-font-size: 12px;" + "-fx-text-fill: " + GRAY + ";");
-
-		VBox card = new VBox(10, topRow, details);
-
-		card.setPadding(new Insets(16));
-		card.setMinHeight(Region.USE_PREF_SIZE);
-		card.setMaxHeight(Region.USE_PREF_SIZE);
-
-		card.setStyle("-fx-background-color: white;" + "-fx-border-color: #E5E7EB;" + "-fx-border-radius: 10;"
-				+ "-fx-background-radius: 10;");
-
-		return card;
-	}
-
-	// ================= STYLING HELPERS =================
-
-	private Label boldLabel(String value) {
-
-		Label label = new Label(value);
-		label.setStyle("-fx-font-size: 13px;" + "-fx-font-weight: bold;");
-		return label;
-	}
-
-	private Label grayLabel(String value) {
-
-		Label label = new Label(value);
-		label.setStyle("-fx-font-size: 12px;" + "-fx-text-fill: " + GRAY + ";");
-		return label;
-	}
-
-	private String badgeStyle(String background, String textColor) {
-
-		return "-fx-background-color: " + background + ";" + "-fx-text-fill: " + textColor + ";"
-				+ "-fx-background-radius: 7;" + "-fx-padding: 4 9;" + "-fx-font-size: 11px;";
-	}
-
 	private String formatCredits(double hours) {
-
-		if (hours == Math.floor(hours)) {
-			return (int) hours + " credits";
-		}
-
+		if (hours == Math.floor(hours)) return (int) hours + " credits";
 		return hours + " credits";
 	}
 
 	private void showMessage(String title, String message) {
-
 		Alert alert = new Alert(Alert.AlertType.INFORMATION);
-
 		alert.setTitle(title);
 		alert.setHeaderText(title);
 		alert.setContentText(message);
