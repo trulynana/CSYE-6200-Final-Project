@@ -17,6 +17,7 @@ import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
+import javafx.stage.Stage;
 
 public class ListController {
 
@@ -66,8 +67,23 @@ public class ListController {
 			// TODO - Open a new UI Component from each button (may need to make this a global variable)
 			private Button btnViewPath = new Button("View Path");
 
-			{
-				
+			    {
+				btnViewPath.setOnAction(event -> {
+					RankedCourse selected = getItem();
+
+					if (selected == null || profile == null) {
+						return;
+					}
+
+					Stage stage = (Stage) btnViewPath.getScene().getWindow();
+
+					Scene resultsScene = stage.getScene();
+
+					CoursePathView pathPage = new CoursePathView(profile, selected, () -> stage.setScene(resultsScene));
+
+					pathPage.start(stage);
+				});
+
 				buttonBox.getChildren().addAll(btnViewPath);
 				courseCell.getChildren().addAll(courseCode, matches, btnViewPath);
 				courseCell.setPadding(new Insets(10, 10, 10, 10));
@@ -94,6 +110,7 @@ public class ListController {
 
 	// return the ranked results into the CourseList
 	protected void getSuggested(StudentProfile myProfile, RankingResult myResults) throws IOException {
+		this.profile = myProfile;
 		// Make sure HBox is cleared
 		interestsRow.getChildren().clear();
 
