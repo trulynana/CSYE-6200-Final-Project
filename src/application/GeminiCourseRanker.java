@@ -22,14 +22,17 @@ public class GeminiCourseRanker implements CourseRanker {
 
     private static final List<String> MODELS = List.of("gemini-4-hydrogen", "gemini-3.5-flash-lite");
 
-    private static final int MAX_DESCRIPTION_LENGTH = 300;  // descriptions are shortened to keep the prompt small and fast.
+    private static final int MAX_DESCRIPTION_LENGTH = 300;
 
     private static final String INSTRUCTIONS = """
             You are a course advisor for Northeastern University's SEIS graduate programs.
             You rank courses from a provided catalog by how well they match a student's interests.
 
             Rules:
-            - Only recommend courses whose code appears in the catalog. Copy codes exactly, like "INFO 7390".
+            - Only recommend courses that appear in the catalog. Copy codes exactly, like "INFO 7390",
+              and copy titles exactly as written in the catalog.
+            - Some codes (special topics, like "INFO 7375") are shared by several different courses
+              with different titles. Each one is a separate course, so always return the title too.
             - Rank from most to least relevant. Return at most 10 courses, and leave out
               courses that don't relate to the student's interests.
             - For each course, give 2 to 4 short keywords (one or two words each) in "matchedOn"
@@ -38,7 +41,7 @@ public class GeminiCourseRanker implements CourseRanker {
             - Ignore prerequisites and eligibility; the app checks those separately.
 
             Respond with JSON only, in exactly this shape:
-            {"tags": ["..."], "ranked": [{"code": "...", "matchedOn": ["..."]}]}
+            {"tags": ["..."], "ranked": [{"code": "...", "title": "...", "matchedOn": ["..."]}]}
             """;
 
     private final Client client;
@@ -65,30 +68,41 @@ public class GeminiCourseRanker implements CourseRanker {
 
     @Override
     public RankingResult rank(StudentProfile profile, List<Course> catalog) {
-        Set<String> completedCodes = new HashSet<>();
+        Set<String> completedKeys = new HashSet<>();
+        List<String> completedLabels = new ArrayList<>();
         for (CompletedCourse cc : profile.getCompletedCourses()) {
-            completedCodes.add(cc.getCourse().getCode());
+            Course done = cc.getCourse();
+            completedKeys.add(key(done.getCode(), done.getTitle()));
+            completedLabels.add(done.getCode() + " (" + done.getTitle() + ")");
         }
 
-        // Only offer courses the student hasn't taken yet.
         Map<String, Course> available = new LinkedHashMap<>();  // remember the order items were added (and stay sorted)
         for (Course c : catalog) {
-            if (!completedCodes.contains(c.getCode())) {
-                available.put(c.getCode(), c);
+            String k = key(c.getCode(), c.getTitle());
+            if (!completedKeys.contains(k)) {
+                available.put(k, c);
             }
         }
 
-        String prompt = buildPrompt(profile.getInterests(), completedCodes, available.values());
+        String prompt = buildPrompt(profile.getInterests(), completedLabels, available.values());
         String json = generate(prompt);
         return parse(json, available);
     }
 
-    private String buildPrompt(String interests, Set<String> completedCodes, Collection<Course> courses) {
+    private static String key(String code, String title) {
+        return normalize(code) + "|" + normalize(title);
+    }
+
+    private static String normalize(String text) {
+        return text == null ? "" : text.trim().toUpperCase().replaceAll("\\s+", " ");
+    }
+
+    private String buildPrompt(String interests, List<String> completedLabels, Collection<Course> courses) {
         StringBuilder sb = new StringBuilder();
         sb.append("Student interests: ").append(interests).append("\n\n");
 
-        sb.append("Courses already completed (do not recommend these): ");
-        sb.append(completedCodes.isEmpty() ? "none" : String.join(", ", completedCodes));
+        sb.append("Courses already completed (do not recommend these exact courses): ");
+        sb.append(completedLabels.isEmpty() ? "none" : String.join(", ", completedLabels));
         sb.append("\n\n");
 
         sb.append("Catalog (code | title | description):\n");
@@ -108,7 +122,6 @@ public class GeminiCourseRanker implements CourseRanker {
         return oneLine.substring(0, MAX_DESCRIPTION_LENGTH) + "...";
     }
 
-    /** Sends the prompt, falling back to the next model if one fails */
     private String generate(String prompt) {
         RuntimeException lastError = null;
         System.out.println("Prompt length: " + prompt.length() + " characters");
@@ -155,16 +168,53 @@ public class GeminiCourseRanker implements CourseRanker {
             throw new IllegalStateException("Gemini sent an empty response. Please try again.");
         }
 
-        // NOTE: The AI can make mistakes, so drop invented codes, completed courses, and/or duplicates.
         List<RankedCourse> valid = new ArrayList<>();
+        if (raw.getRanked() == null) {
+            return new RankingResult(raw.getTags(), valid);
+        }
+
+        // Note: The AI can make mistakes, so drop invented codes, completed courses, and/or duplicates
         Set<String> seen = new HashSet<>();
         for (RankedCourse rc : raw.getRanked()) {
-            String code = (rc.getCode() == null) ? "" : rc.getCode().trim().toUpperCase();
-            if (available.containsKey(code) && seen.add(code)) {
-                valid.add(new RankedCourse(code, rc.getMatchedOn()));
+            Course match = findAvailableCourse(rc.getCode(), rc.getTitle(), available);
+            if (match == null) {
+                continue; // invented or already completed
             }
+
+            String matchKey = key(match.getCode(), match.getTitle());
+            if (seen.contains(matchKey)) {
+                continue; // Gemini listed this course twice
+            }
+            seen.add(matchKey);
+
+            valid.add(new RankedCourse(match.getCode(), match.getTitle(), rc.getMatchedOn()));
         }
 
         return new RankingResult(raw.getTags(), valid);
+    }
+
+    /** Finds the available course Gemini meant or returns null if there isn't one */
+    private Course findAvailableCourse(String code, String title, Map<String, Course> available) {
+        // The code and title both match exactly
+        Course exact = available.get(key(code, title));
+        if (exact != null) {
+            return exact;
+        }
+
+        // Title missing or reworded: accept it only if just ONE available course has this code.
+        // If several special topics share the code, we can't tell which one Gemini meant.
+        Course onlyMatch = null;
+        int count = 0;
+        for (Course c : available.values()) {
+            if (normalize(c.getCode()).equals(normalize(code))) {
+                onlyMatch = c;
+                count++;
+            }
+        }
+
+        if (count == 1) {
+            return onlyMatch;
+        }
+        return null;
     }
 }

@@ -1,31 +1,37 @@
 package application;
 
-import java.util.ArrayList;
 import java.util.List;
 
 public class RankedCourse {
 
     private String code;
+    private String title;
     private List<String> matchedOn;
 
-    public RankedCourse() {
+    public RankedCourse(String code, List<String> matchedOn) {
+        this(code, null, matchedOn);
     }
 
-    public RankedCourse(String code, List<String> matchedOn) {
+    public RankedCourse(String code, String title, List<String> matchedOn) {
         this.code = code;
-        this.matchedOn = (matchedOn == null) ? new ArrayList<>() : new ArrayList<>(matchedOn);
+        this.title = title;
+        this.matchedOn = (matchedOn == null) ? List.of() : matchedOn;
     }
 
     public String getCode() {
-        return this.code;
+        return code;
+    }
+
+    public String getTitle() {
+        return title;
     }
 
     public List<String> getMatchedOn() {
-        return (this.matchedOn == null) ? List.of() : this.matchedOn;
+        return (matchedOn == null) ? List.of() : matchedOn;
     }
 
     @Override
     public String toString() {
-        return this.code + " matched on " + getMatchedOn();
+        return code + (title == null ? "" : " (" + title + ")") + " matched on " + getMatchedOn();
     }
 }

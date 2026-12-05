@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -44,7 +43,7 @@ public class HomeController {
     private Button findButton;
 
     private List<Course> allCourses = List.of();  // holds every course in the catalog used for autocomplete (sorted by code)
-    private CourseRanker ranker;  // is null if the ranker couldn't be set up (e.g. a missing API key)
+    private CourseRanker ranker;
     
     // Nana's Implementation for Communication Between Scenes:
     private Parent root;
@@ -98,7 +97,7 @@ public class HomeController {
     private void onFindCourses() {
         List<CompletedCourse> completedCourses = new ArrayList<>();
         List<String> problems = new ArrayList<>();
-        Set<String> seenCodes = new HashSet<>();
+        Set<String> seenCourses = new HashSet<>();
 
         // Validation check for all course rows
         for (Node node : courseRowsBox.getChildren()) {
@@ -112,8 +111,8 @@ public class HomeController {
                 problems.add("Pick \"" + row.getTypedText() + "\" from the suggestion list.");
             } else if (row.getGrade() == null) {
                 problems.add("Choose a grade for " + course.getCode() + ".");
-            } else if (!seenCodes.add(course.getCode())) {
-                problems.add(course.getCode() + " is listed more than once.");
+            } else if (!seenCourses.add(course.getCode() + "|" + course.getTitle())) {
+                problems.add(course.getCode() + " (" + course.getTitle() + ") is listed more than once.");
             } else {
             	completedCourses.add(new CompletedCourse(course, row.getGrade()));
             }

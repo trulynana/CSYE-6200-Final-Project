@@ -11,7 +11,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Reads the team's comma-separated course files without discarding repeated codes. */
 public class CourseReader {
     static Map<String, List<Course>> courseCatalog;
 
@@ -22,16 +21,21 @@ public class CourseReader {
             "Telecommunication Systems", "TELE");
 
     public static void main(String[] args) throws IOException {
+    	// For testing purposes: printing out the course catalog that was read from CSVs
         courseCatalog = new CourseReader().read(
-                Path.of("csye_courses.csv"), Path.of("info_courses.csv"),
-                Path.of("damg_courses.csv"), Path.of("tele_courses.csv"));
+                Path.of("csye_courses.csv"),
+                Path.of("info_courses.csv"),
+                Path.of("damg_courses.csv"),
+                Path.of("tele_courses.csv"));
+        
         for (Map.Entry<String, List<Course>> entry : courseCatalog.entrySet()) {
             System.out.println(entry.getKey() + ": " + entry.getValue().size() + " course records");
-            for (Course course : entry.getValue()) System.out.println(course);
+            for (Course course : entry.getValue()) {
+            	System.out.println(course);
+            }
         }
     }
 
-    /** Groups all course records by subject. Duplicate codes remain in each list. */
     public Map<String, List<Course>> read(Path... files) throws IOException {
         Map<String, List<Course>> result = new LinkedHashMap<>();
         for (Path file : files) {
@@ -51,14 +55,15 @@ public class CourseReader {
     private List<Course> readFile(Path file) throws IOException {
         String text = readText(file).replace("\uFEFF", "").replace("\r\n", "\n").replace('\r', '\n');
         List<List<String>> rows = parseCSV(text);
-        if (rows.isEmpty()) throw new IOException("Course file is empty: " + file);
+        if (rows.isEmpty()) {
+        	throw new IOException("Course file is empty: " + file);
+        }
 
-        // Fail clearly if a Markdown table / TSV was accidentally named .csv.
         Map<String, Integer> columns = new HashMap<>();
         List<String> header = rows.get(0);
         for (int i = 0; i < header.size(); i++) columns.put(header.get(i).trim(), i);
         for (String needed : List.of("courseNumber", "title", "subject", "hours",
-                "campus", "description", "prerequisites")) {
+                					 "campus", "description", "prerequisites")) {
             if (!columns.containsKey(needed)) {
                 throw new IOException("File " + file + " is not in the expected CSV format; missing: " + needed);
             }

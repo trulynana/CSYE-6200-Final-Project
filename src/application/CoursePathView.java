@@ -34,13 +34,13 @@ public class CoursePathView extends Application {
 
 	// Standalone preview uses INFO 7390; integrated use receives Nana's selection.
 	private String selectedCourseNumber = "INFO 7390";
+	private String selectedTitle;
 	private StudentProfile studentProfile;
 	private RankedCourse rankedCourse;
 	private Runnable onBack;
 	private final Map<String, String> completedCourses = new HashMap<>();
-
-	private final Map<String, Course> courseIndex = new HashMap<>();
-	private final Map<String, List<Course>> duplicateCodes = new LinkedHashMap<>();
+	private final Set<String> completedExact = new HashSet<>();
+	private final Map<String, List<Course>> courseIndex = new HashMap<>();
 	private final Set<String> missingPrerequisites = new LinkedHashSet<>();
 
 	private Map<String, List<Course>> courseCatalog;
@@ -55,13 +55,16 @@ public class CoursePathView extends Application {
 		}
 	}
 
-	/** Standalone preview constructor (demo data only). */
 	public CoursePathView() {
 	}
 
-	/** Standalone preview of a specified course. */
 	public CoursePathView(String courseNumber) {
+		this(courseNumber, null);
+	}
+
+	public CoursePathView(String courseNumber, String title) {
 		this.selectedCourseNumber = courseNumber;
+		this.selectedTitle = title;
 	}
 
 	/** Use this constructor when Nana opens the page from Course List. */
@@ -77,19 +80,26 @@ public class CoursePathView extends Application {
 		this.studentProfile = profile;
 		this.rankedCourse = selection;
 		this.selectedCourseNumber = selection.getCode();
+		this.selectedTitle = selection.getTitle();
 		this.onBack = backAction;
 	}
 
 	@Override
 	public void start(Stage stage) {
 		completedCourses.clear();
+		completedExact.clear();
 		if (studentProfile == null) {
 			// Standalone preview only. Real values come from StudentProfile.
 			completedCourses.put("INFO 5100", "A");
 		} else {
 			for (CompletedCourse item : studentProfile.getCompletedCourses()) {
-				if (item != null && item.getCourse() != null) {
-					completedCourses.put(normalizeCode(item.getCourse().getCode()), item.getGrade());
+				if (item != null && item.getCourse() != null && item.getGrade() != null) {
+					Course done = item.getCourse();
+					String doneCode = normalizeCode(done.getCode());
+					// Keep the better grade when the same code was taken more than once.
+					completedCourses.merge(doneCode, item.getGrade(),
+							(oldGrade, newGrade) -> gradeValue(newGrade) > gradeValue(oldGrade) ? newGrade : oldGrade);
+					completedExact.add(exactKey(doneCode, done.getTitle()));
 				}
 			}
 		}
@@ -101,18 +111,23 @@ public class CoursePathView extends Application {
 			return;
 		}
 
-		Course target = findCourse(selectedCourseNumber);
+		Course target = findCourse(selectedCourseNumber, selectedTitle);
 		if (target == null) {
 			showMessage("Course not found", "Cannot find " + selectedCourseNumber + " in the course catalog.");
 			return;
 		}
+		String targetCode = fullNumber(target);
+		boolean exactMatch = selectedTitle != null && selectedTitle.trim().equalsIgnoreCase(target.getTitle());
+		boolean alreadyTakenExact = completedExact.contains(exactKey(targetCode, target.getTitle()));
+		boolean tookOtherTopic = !alreadyTakenExact && completedCourses.containsKey(targetCode)
+				&& sharesNumber(targetCode);
 
 		missingPrerequisites.clear();
 		checkMissingPrerequisites(target, new HashSet<>());
 		List<PathStep> path = buildCoursePath(target);
 		boolean eligible = prerequisitesSatisfied(target);
 
-		// NEU-inspired colors, simple text-only header; no image assets needed.
+		// NEU-inspired colors, simple text-only header
 		Label school = simpleText("Northeastern University", 19, "white", true);
 		Label appName = simpleText("SEIS Course Recommender", 23, "white", true);
 		Region divider = new Region();
@@ -124,7 +139,7 @@ public class CoursePathView extends Application {
 		header.setPadding(new Insets(19, 28, 19, 28));
 		header.setStyle("-fx-background-color: #A50020;");
 
-		// The sidebar has just one item, not a complete second navigation system.
+		// The sidebar has just one item, not a complete second navigation system
 		Label sideLabel = simpleText("Result", 14, "white", true);
 		sideLabel.setPadding(new Insets(13, 15, 13, 15));
 		sideLabel.setMaxWidth(Double.MAX_VALUE);
@@ -154,8 +169,7 @@ public class CoursePathView extends Application {
 		VBox intro = new VBox(12, back, titleLine, subtitle);
 		intro.setPadding(new Insets(0, 0, 12, 0));
 
-		// One optional circular campus photo at the top-right (no external libraries).
-		// Put the supplied PNG in project-root assets/neu-campus-circle.png.
+		// Circular campus photo at the top-right: supplied PNG in project-root assets/neu-campus-circle.png.
 		HBox introRow = new HBox(20, intro);
 		introRow.setAlignment(Pos.CENTER_LEFT);
 		HBox.setHgrow(intro, Priority.ALWAYS);
@@ -169,8 +183,8 @@ public class CoursePathView extends Application {
 			introRow.getChildren().add(campusPhoto);
 		}
 
-		// 4) Left panel: actual course, credits, eligibility and prerequisite rule.
-		Label code = simpleText(fullNumber(target), 26, DARK, true);
+		// Left panel: actual course, credits, eligibility and prerequisite rule.
+		Label code = simpleText(targetCode, 26, DARK, true);
 		Label courseTitle = simpleText(target.getTitle(), 14, DARK, false);
 		courseTitle.setWrapText(true);
 		Label credits = simpleText(formatCredits(target.getHours()), 12, "#991B1B", true);
@@ -190,13 +204,19 @@ public class CoursePathView extends Application {
 
 		String message;
 		int remaining = countRemaining(path, target);
-		if (eligible) {
+		if (alreadyTakenExact) {
+			message = "You have already completed this course.";
+		} else if (eligible) {
 			message = "You meet the listed prerequisites for this course.";
 		} else if (remaining == 1 && path.size() >= 2) {
 			String next = fullNumber(path.get(path.size() - 2).course);
 			message = "You're 1 course away. Take " + next + " first, then this course.";
 		} else {
 			message = "Complete the required courses in the path below before taking this course.";
+		}
+		if (tookOtherTopic) {
+			message += " You already took a different " + targetCode
+					+ " topic. Special topics can be repeated for credit when the title differs.";
 		}
 		Label description = simpleText(message, 13, "#475569", false);
 		description.setWrapText(true);
@@ -211,8 +231,7 @@ public class CoursePathView extends Application {
 		left.setPrefWidth(340);
 		left.setStyle(simplePanel());
 
-		// 5) Right panel: vertically stacked path, sized by VBox (no hardcoded
-		// coordinates).
+		// Right panel: vertically stacked path, sized by VBox
 		Label pathHeading = simpleText("Your path", 18, DARK, true);
 		VBox steps = new VBox(12);
 		for (int i = 0; i < path.size(); i++) {
@@ -288,9 +307,12 @@ public class CoursePathView extends Application {
 			warning.setWrapText(true);
 			body.getChildren().add(warning);
 		}
-		if (duplicateCodes.containsKey(normalizeCode(selectedCourseNumber))) {
-			Label warning = simpleText("Multiple courses share this number. Showing the first catalog entry.", 12,
+		// Only warn when the number is shared AND we couldn't tell which topic was meant.
+		if (sharesNumber(selectedCourseNumber) && !exactMatch) {
+			Label warning = simpleText("Several special-topics courses share " + targetCode
+					+ ". Showing the first catalog entry; check the title against the official catalog.", 12,
 					"#92400E", false);
+			warning.setWrapText(true);
 			body.getChildren().add(warning);
 		}
 		Label footnote = simpleText(
@@ -343,23 +365,28 @@ public class CoursePathView extends Application {
 
 	private void loadCourseData() throws IOException {
 
-		CourseReader reader = new CourseReader();
+		// Reuse the catalog HomeController already loaded; read the CSVs only
+		// when running standalone (e.g. from CoursePathTestLauncher).
+		courseCatalog = CourseReader.courseCatalog;
 
-		List<Path> csvPaths = new ArrayList<>();
-		for (String filename : List.of("csye_courses.csv", "info_courses.csv", "damg_courses.csv",
-				"tele_courses.csv")) {
-			Path path = Path.of(filename);
-			if (Files.exists(path)) {
-				csvPaths.add(path);
+		if (courseCatalog == null || courseCatalog.isEmpty()) {
+			CourseReader reader = new CourseReader();
+
+			List<Path> csvPaths = new ArrayList<>();
+			for (String filename : List.of("csye_courses.csv", "info_courses.csv", "damg_courses.csv",
+					"tele_courses.csv")) {
+				Path path = Path.of(filename);
+				if (Files.exists(path)) {
+					csvPaths.add(path);
+				}
 			}
+			if (csvPaths.isEmpty()) {
+				throw new IOException("No course CSV files found in the project working directory.");
+			}
+			courseCatalog = reader.read(csvPaths.toArray(new Path[0]));
 		}
-		if (csvPaths.isEmpty()) {
-			throw new IOException("No course CSV files found in the project working directory.");
-		}
-		courseCatalog = reader.read(csvPaths.toArray(new Path[0]));
 
 		courseIndex.clear();
-		duplicateCodes.clear();
 
 		for (Map.Entry<String, List<Course>> entry : courseCatalog.entrySet()) {
 
@@ -373,16 +400,7 @@ public class CoursePathView extends Application {
 				String key = subjectCode + " " + course.getCourseNumber();
 
 				String normalizedKey = normalizeCode(key);
-				Course previous = courseIndex.putIfAbsent(normalizedKey, course);
-				if (previous != null) {
-					duplicateCodes.computeIfAbsent(normalizedKey, k -> {
-						List<Course> list = new ArrayList<>();
-						list.add(previous);
-						return list;
-					}).add(course);
-					System.err.println("WARNING: Duplicate course code " + normalizedKey + " (" + previous.getTitle()
-							+ " / " + course.getTitle() + ")");
-				}
+				courseIndex.computeIfAbsent(normalizedKey, k -> new ArrayList<>()).add(course);
 			}
 		}
 	}
@@ -409,12 +427,48 @@ public class CoursePathView extends Application {
 		}
 	}
 
+	/**
+	 * Any course with this code. Used for prerequisite references, which name only a
+	 * code; when the code is a shared special-topics number, the first entry is used.
+	 */
 	private Course findCourse(String courseNumber) {
 		if (courseNumber == null) {
 			return null;
 		}
 
-		return courseIndex.get(normalizeCode(courseNumber));
+		List<Course> matches = courseIndex.get(normalizeCode(courseNumber));
+		return (matches == null || matches.isEmpty()) ? null : matches.get(0);
+	}
+
+	/** The exact course when a title is known; falls back to the first entry with that code. */
+	private Course findCourse(String courseNumber, String title) {
+		if (courseNumber == null) {
+			return null;
+		}
+
+		List<Course> matches = courseIndex.get(normalizeCode(courseNumber));
+		if (matches == null || matches.isEmpty()) {
+			return null;
+		}
+		if (title != null && !title.isBlank()) {
+			for (Course course : matches) {
+				if (title.trim().equalsIgnoreCase(course.getTitle())) {
+					return course;
+				}
+			}
+		}
+		return matches.get(0);
+	}
+
+	/** True when more than one catalog course uses this code (a special topic). */
+	private boolean sharesNumber(String courseNumber) {
+		List<Course> matches = courseIndex.get(normalizeCode(courseNumber));
+		return matches != null && matches.size() > 1;
+	}
+
+	/** Identifies one exact course: code plus title. */
+	private String exactKey(String code, String title) {
+		return normalizeCode(code) + "|" + (title == null ? "" : title.trim().toUpperCase());
 	}
 
 	private String fullNumber(Course course) {
@@ -545,13 +599,13 @@ public class CoursePathView extends Application {
 
 		LinkedHashMap<String, PathStep> steps = new LinkedHashMap<>();
 
-		collectPath(target, "", steps, new HashSet<>());
+		collectPath(target, "", steps, new HashSet<>(), true);
 
 		return new ArrayList<>(steps.values());
 	}
 
 	private void collectPath(Course course, String requiredGrade, LinkedHashMap<String, PathStep> steps,
-			Set<String> visiting) {
+			Set<String> visiting, boolean isTarget) {
 
 		String code = fullNumber(course);
 
@@ -559,7 +613,7 @@ public class CoursePathView extends Application {
 			return;
 		}
 
-		if (!hasRequiredGrade(code, requiredGrade)) {
+		if (isTarget || !hasRequiredGrade(code, requiredGrade)) {
 
 			List<Prerequisite> bestGroup = chooseBestGroup(course, new HashSet<>(visiting));
 
@@ -570,7 +624,7 @@ public class CoursePathView extends Application {
 					Course needed = findCourse(prerequisite.getCourseNumber());
 
 					if (needed != null) {
-						collectPath(needed, prerequisite.getMinGrade(), steps, visiting);
+						collectPath(needed, prerequisite.getMinGrade(), steps, visiting, false);
 					}
 				}
 			}

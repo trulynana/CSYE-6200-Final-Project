@@ -1,11 +1,6 @@
 package application;
 
 import java.io.IOException;
-import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import com.google.gson.Gson;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
 import javafx.geometry.Insets;
@@ -59,12 +54,13 @@ public class ListController {
 
 		myCoursesListView.setCellFactory(courses -> new ListCell<RankedCourse>() {
 			private Label courseCode = new Label();
+			// Title tells special topics apart (several courses share INFO 7375, etc.)
+			private Label courseTitle = new Label();
 			private Label matches = new Label();
 			private VBox courseCell = new VBox();
 			private HBox buttonBox = new HBox();
 			
 			// Button to View Path of Needed Classes
-			// TODO - Open a new UI Component from each button (may need to make this a global variable)
 			private Button btnViewPath = new Button("View Path");
 
 			    {
@@ -84,8 +80,9 @@ public class ListController {
 					pathPage.start(stage);
 				});
 
+				courseTitle.setWrapText(true);
 				buttonBox.getChildren().addAll(btnViewPath);
-				courseCell.getChildren().addAll(courseCode, matches, btnViewPath);
+				courseCell.getChildren().addAll(courseCode, courseTitle, matches, btnViewPath);
 				courseCell.setPadding(new Insets(10, 10, 10, 10));
 			}
 
@@ -98,7 +95,10 @@ public class ListController {
 					return;
 				} else {
 					courseCode.setText(course.getCode());
-					course.getMatchedOn().toString();
+					String title = course.getTitle();
+					courseTitle.setText(title == null ? "" : title);
+					courseTitle.setVisible(title != null);
+					courseTitle.setManaged(title != null);
 					matches.setText("Matched on: " + String.join(", ", course.getMatchedOn()));
 					setGraphic(courseCell);
 				}
