@@ -1,5 +1,6 @@
 package application;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import javafx.geometry.Side;
@@ -12,16 +13,9 @@ import javafx.scene.control.TextField;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 
-/**
- * One "completed course" row on the Home Page:
- * - A course text field with autocomplete
- * - A grade dropdown picker
- * - A remove button
- */
 public class CourseRow extends HBox {
 
     public static final List<String> GRADES = List.of("A", "A-", "B+", "B", "B-", "C+", "C", "C-", "F");
-
     private static final int MAX_SUGGESTIONS = 8;  // for the autocomplete display
 
     private final TextField courseField = new TextField();
@@ -66,10 +60,7 @@ public class CourseRow extends HBox {
             return;
         }
 
-        List<Course> matches = catalog.stream()
-						              .filter(c -> matchesQuery(c, query))
-						              .limit(MAX_SUGGESTIONS)
-						              .toList();
+        List<Course> matches = findMatches(query);
 
         if (matches.isEmpty()) {
             suggestions.hide();
@@ -78,7 +69,7 @@ public class CourseRow extends HBox {
 
         for (Course c : matches) {
             MenuItem item = new MenuItem(c.getCode() + "    " + c.getTitle()
-                    + "    (" + formatHours(c.getHours()) + ")");
+                                + "    (" + formatHours(c.getHours()) + ")");
             item.setOnAction(e -> select(c));
             suggestions.getItems().add(item);
         }
@@ -92,6 +83,20 @@ public class CourseRow extends HBox {
         if (!suggestions.isShowing()) {
             suggestions.show(courseField, Side.BOTTOM, 0, 0);
         }
+    }
+    
+    private List<Course> findMatches(String query) {
+        List<Course> matches = new ArrayList<>();
+        for (Course c : catalog) {
+            if (matchesQuery(c, query)) {
+                matches.add(c);
+            }
+            
+            if (matches.size() == MAX_SUGGESTIONS) {
+                break;
+            }
+        }
+        return matches;
     }
 
     /** Matches "info 5100", "INFO5100", "5100", or any part of the title */
@@ -114,9 +119,7 @@ public class CourseRow extends HBox {
     }
 
     private static String formatHours(double hours) {
-        String number = (hours == Math.floor(hours))
-                ? String.valueOf((int) hours)
-                : String.valueOf(hours);
+        String number = (hours == Math.floor(hours)) ? String.valueOf((int) hours) : String.valueOf(hours);
         return number + (hours == 1 ? " hour" : " hours");
     }
 

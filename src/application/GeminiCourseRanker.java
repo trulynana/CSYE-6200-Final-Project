@@ -17,12 +17,10 @@ import com.google.genai.types.Part;
 import com.google.gson.Gson;
 import com.google.gson.JsonSyntaxException;
 
-/** Ranks courses by asking Google's Gemini API */
+/** Ranking courses by asking Google's Gemini API */
 public class GeminiCourseRanker implements CourseRanker {
 
-    /** Models to try in order (if the first is overloaded or out of quota, the next one is used) */
-    private static final List<String> MODELS =
-            List.of("gemini-4-hydrogen", "gemini-3.5-flash-lite");
+    private static final List<String> MODELS = List.of("gemini-4-hydrogen", "gemini-3.5-flash-lite");
 
     private static final int MAX_DESCRIPTION_LENGTH = 300;  // descriptions are shortened to keep the prompt small and fast.
 
@@ -45,13 +43,13 @@ public class GeminiCourseRanker implements CourseRanker {
 
     private final Client client;
     private final GenerateContentConfig config;
-    private final Gson gson = new Gson();
+    private final Gson gson = new Gson();  // converts JSON text into Java objects
 
     public GeminiCourseRanker() {
         String apiKey = System.getenv("GEMINI_API_KEY");
         if (apiKey == null || apiKey.isBlank()) {
-            throw new IllegalStateException("GEMINI_API_KEY is not set. Add it in "
-                    + "Run Configurations > Launcher > Environment.");
+            throw new IllegalStateException("GEMINI_API_KEY is not set. Add it in " +
+                                            "Run Configurations > Launcher > Environment.");
         }
 
         client = Client.builder()
@@ -73,7 +71,7 @@ public class GeminiCourseRanker implements CourseRanker {
         }
 
         // Only offer courses the student hasn't taken yet.
-        Map<String, Course> available = new LinkedHashMap<>();
+        Map<String, Course> available = new LinkedHashMap<>();  // remember the order items were added (and stay sorted)
         for (Course c : catalog) {
             if (!completedCodes.contains(c.getCode())) {
                 available.put(c.getCode(), c);
@@ -85,8 +83,7 @@ public class GeminiCourseRanker implements CourseRanker {
         return parse(json, available);
     }
 
-    private String buildPrompt(String interests, Set<String> completedCodes,
-                               Collection<Course> courses) {
+    private String buildPrompt(String interests, Set<String> completedCodes, Collection<Course> courses) {
         StringBuilder sb = new StringBuilder();
         sb.append("Student interests: ").append(interests).append("\n\n");
 
@@ -144,7 +141,7 @@ public class GeminiCourseRanker implements CourseRanker {
                 "Gemini is unavailable right now. Please try again in a minute.", lastError);
     }
 
-    /** Turns Gemini's JSON into a RankingResult, keeping only real, untaken courses */
+    /** Turns Gemini's JSON into a RankingResult, keeping only untaken courses */
     private RankingResult parse(String json, Map<String, Course> available) {
         String cleaned = json.replace("```json", "").replace("```", "").trim();
 

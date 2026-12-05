@@ -3,14 +3,11 @@ package application;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Represents a recommended course from the AI with the keywords explaining the match */
 public class RankedCourse {
 
-    // Field names match the JSON keys, so Gson can fill them in
     private String code;
     private List<String> matchedOn;
 
-    /** Used by Gson when reading the JSON response. */
     public RankedCourse() {
     }
 
@@ -20,15 +17,15 @@ public class RankedCourse {
     }
 
     public String getCode() {
-        return code;
+        return this.code;
     }
 
     public List<String> getMatchedOn() {
-        return (matchedOn == null) ? List.of() : matchedOn;
+        return (this.matchedOn == null) ? List.of() : this.matchedOn;
     }
 
     @Override
     public String toString() {
-        return code + " matched on " + getMatchedOn();
+        return this.code + " matched on " + getMatchedOn();
     }
 }

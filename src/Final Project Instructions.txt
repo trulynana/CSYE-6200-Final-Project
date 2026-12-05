@@ -1,0 +1,33 @@
+CSYE6200: Final Project Instructions
+The following are steps on how to run the application:
+
+1. Remove any JavaFX libraries in classpath
+Since this is a Maven project, Maven supplies JavaFX as ordinary jar files on the classpath.
+This means you don't need to add JavaFX libraries into the application's Java Build Path.
+
+- Right click the project folder --> Properties --> Java Build Path
+- In the Libraries tab:
+	- Remove JavaFX and JavaFX SDK under Modulepath (if they are in there)
+	- Leave JRE System Library [JavaSE-25] and Maven Dependencies alone
+
+Overall, Modulepath should only have JRE System Library [JavaSE-25] and classpath should
+only have Maven Dependencies.
+
+2. Create and setup your Google Gemini API key
+The Google Gemini API key is what allows the application to interact with the AI chatbot to get our recommended courses.
+
+- Step 1: Use a Google account and go to https://aistudio.google.com/app/api-keys
+- Step 2: Click Create API key on the top-right of the screen
+- Step 3: Copy the API key (there's a button for it)
+- Step 4: Add this API key to Eclipse's environment variable:
+	- Go to Eclipse --> right click the Launcher.java class --> hover over Run As --> click Run Configurations -->
+	  click the Environment tab --> click Add --> set Name to GEMINI_API_KEY --> set Value to your copied API key -->
+	  click Apply --> then Run
+
+3. NOTE: Run the application through Launcher.java
+Running through Main.java breaks: when you run a class, Java first checks whether it extends Application. If it does, 
+Java insists that JavaFX be loaded as a module at startup. Since it isn't anymore, Java stops immediately with 
+"JavaFX runtime components are missing," even though the JavaFX jars are right there on the classpath.
+
+Running through Launcher.java works because Launcher doesn't extend Application, so Java skips that check and starts it like 
+any normal program. Launcher then calls Main.main(args), and by then the JavaFX classes are found on the classpath and run normally.

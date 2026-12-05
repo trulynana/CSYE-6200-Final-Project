@@ -13,15 +13,15 @@ public class StudentProfile {
     }
 
     public List<CompletedCourse> getCompletedCourses() {
-        return completedCourses;
+        return this.completedCourses;
     }
 
     public String getInterests() {
-        return interests;
+        return this.interests;
     }
 
     @Override
     public String toString() {
-        return "completed=" + completedCourses + ", interests=" + interests;
+        return "completed=" + this.completedCourses + ", interests=" + this.interests;
     }
 }

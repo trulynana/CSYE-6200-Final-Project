@@ -3,7 +3,7 @@ package application;
 import java.util.ArrayList;
 import java.util.List;
 
-public class Course {
+public class Course implements Comparable<Course> {
 
     private final String courseNumber;
     private final String title;
@@ -14,8 +14,7 @@ public class Course {
     private final List<List<Prerequisite>> prerequisites;
 
     public Course(String courseNumber, String title, String subject, double hours,
-                  List<String> campuses, String description,
-                  List<List<Prerequisite>> prerequisites) {
+                  List<String> campuses, String description, List<List<Prerequisite>> prerequisites) {
         this.courseNumber = courseNumber;
         this.title = title;
         this.subject = subject;
@@ -26,40 +25,45 @@ public class Course {
     }
 
     public String getCourseNumber() {
-    	return courseNumber;
+    	return this.courseNumber;
     }
     
     public String getTitle() {
-    	return title;	
+    	return this.title;	
     }
     
     public String getSubject() {
-    	return subject;
+    	return this.subject;
     }
     
     public double getHours() {
-    	return hours;
+    	return this.hours;
     }
     
     public List<String> getCampuses() {
-    	return campuses;
+    	return this.campuses;
     }
     
     public String getDescription() {
-    	return description;
+    	return this.description;
     }
     
     public List<List<Prerequisite>> getPrerequisites() {
-    	return prerequisites;
+    	return this.prerequisites;
     }
     
     public String getCode() {
-        return CourseReader.SUBJECT_CODES.get(subject) + " " + courseNumber;
+        return CourseReader.SUBJECT_CODES.get(this.subject) + " " + this.courseNumber;
     }
 
     @Override
     public String toString() {
-        return CourseReader.SUBJECT_CODES.get(subject) + ' ' + courseNumber + " - " + title
-        		+ " (" + hours + " hrs) campuses=" + campuses + " prerequisites=" + prerequisites;
+        return CourseReader.SUBJECT_CODES.get(this.subject) + ' ' + this.courseNumber + " - " + this.title
+        		+ " (" + this.hours + " hrs) campuses=" + this.campuses + " prerequisites=" + this.prerequisites;
+    }
+    
+    @Override
+    public int compareTo(Course other) {
+        return this.getCode().compareTo(other.getCode());
     }
 }

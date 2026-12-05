@@ -10,15 +10,15 @@ public class Prerequisite {
     }
 
     public String getCourseNumber() {
-    	return courseNumber;
+    	return this.courseNumber;
     }
     
     public String getMinGrade() {
-    	return minGrade;	
+    	return this.minGrade;	
     }
 
     @Override
     public String toString() {
-        return courseNumber + ": " + minGrade;
+        return this.courseNumber + ": " + this.minGrade;
     }
 }

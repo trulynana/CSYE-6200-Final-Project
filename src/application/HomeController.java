@@ -3,6 +3,7 @@ package application;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -24,19 +25,25 @@ import javafx.scene.layout.VBox;
 public class HomeController {
 
     private static final Path[] CATALOG_FILES = {
-            Path.of("csye_courses.csv"),
+    		Path.of("csye_courses.csv"),
             Path.of("info_courses.csv"),
             Path.of("damg_courses.csv"),
             Path.of("tele_courses.csv")
     };
 
-    @FXML private VBox courseRowsBox;
-    @FXML private TextArea interestsArea;
-    @FXML private Button clearButton;
-    @FXML private Button findButton;
+    @FXML
+    private VBox courseRowsBox;  // the container that holds one row per completed course
+    
+    @FXML
+    private TextArea interestsArea;
+    
+    @FXML
+    private Button clearButton;
+    
+    @FXML
+    private Button findButton;
 
-    private List<Course> allCourses = List.of();  // every course in the catalog, sorted by code, used for autocomplete
-
+    private List<Course> allCourses = List.of();  // holds every course in the catalog used for autocomplete (sorted by code)
     private CourseRanker ranker;  // is null if the ranker couldn't be set up (e.g. a missing API key)
     
     // Nana's Implementation for Communication Between Scenes:
@@ -44,18 +51,12 @@ public class HomeController {
     FXMLLoader loader;
     ListController listController;
     
-    
-    
-
     @FXML
     private void initialize() {
         try {
-            Map<String, List<Course>> catalog = new CourseReader().read(CATALOG_FILES);
+        	Map<String, List<Course>> catalog = new CourseReader().read(CATALOG_FILES);
             CourseReader.courseCatalog = catalog;
-            allCourses = catalog.values().stream()
-                                         .flatMap(List::stream)
-                                         .sorted(Comparator.comparing(Course::getCode))
-                                         .toList();
+            allCourses = getAllCoursesSorted(catalog);
         } catch (IOException e) {
             showWarning("Couldn't load the course catalog",
                         "Check that the CSV files are in the project folder.\n\n" + e.getMessage());
@@ -64,10 +65,21 @@ public class HomeController {
         try {
             ranker = new GeminiCourseRanker();
         } catch (IllegalStateException e) {
-            showWarning("AI recommendations are unavailable", e.getMessage());
+           showWarning("AI recommendations are unavailable", e.getMessage());
         }
 
         addRow();
+    }
+    
+    private List<Course> getAllCoursesSorted(Map<String, List<Course>> catalog) {
+        List<Course> courses = new ArrayList<>();
+
+        for (List<Course> departmentList : catalog.values()) {
+            courses.addAll(departmentList);
+        }
+
+        Collections.sort(courses);
+        return courses;
     }
 
     @FXML
@@ -84,14 +96,15 @@ public class HomeController {
 
     @FXML
     private void onFindCourses() {
-        List<CompletedCourse> completed = new ArrayList<>();
+        List<CompletedCourse> completedCourses = new ArrayList<>();
         List<String> problems = new ArrayList<>();
         Set<String> seenCodes = new HashSet<>();
 
+        // Validation check for all course rows
         for (Node node : courseRowsBox.getChildren()) {
             CourseRow row = (CourseRow) node;
             if (!row.hasInput()) {
-                continue;  // ignore completely empty rows
+                continue;  // ignore empty rows
             }
 
             Course course = row.getSelectedCourse();
@@ -102,15 +115,17 @@ public class HomeController {
             } else if (!seenCodes.add(course.getCode())) {
                 problems.add(course.getCode() + " is listed more than once.");
             } else {
-                completed.add(new CompletedCourse(course, row.getGrade()));
+            	completedCourses.add(new CompletedCourse(course, row.getGrade()));
             }
         }
 
+        // Validation check for interest text field
         String interests = interestsArea.getText().trim();
         if (interests.isEmpty()) {
             problems.add("Tell us at least one interest.");
         }
 
+        // Display warnings for problems
         if (!problems.isEmpty()) {
             showWarning("A few things to fix", String.join("\n", problems));
             return;
@@ -122,7 +137,7 @@ public class HomeController {
             return;
         }
 
-        StudentProfile profile = new StudentProfile(completed, interests);
+        StudentProfile profile = new StudentProfile(completedCourses, interests);
         findRecommendations(profile); 
     }
 
@@ -137,7 +152,8 @@ public class HomeController {
             }
         };
 
-        // These two run back on the JavaFX thread, so it's safe to update the UI here.
+        // When the AI finishes successfully, this runs back on the UI thread,
+        // which makes it safe to update the screen
         task.setOnSucceeded(e -> {
             setBusy(false);
             
@@ -148,11 +164,10 @@ public class HomeController {
             try {
 				root = loader.load();
 			} catch (IOException e1) {
-				// TODO Auto-generated catch block
 				e1.printStackTrace();
 			}
             
-            // retrieve listController instance 
+             // retrieve listController instance 
              listController = loader.getController();
              
              // change the scene
@@ -161,12 +176,11 @@ public class HomeController {
             try {
 				listController.getSuggested(profile, task.getValue());
 			} catch (IOException e1) {
-				// TODO Auto-generated catch block
 				e1.printStackTrace();
 			}
-            
-            
         });
+        
+        // If the AI call throws an error, the button resets and the user sees a warning
         task.setOnFailed(e -> {
             setBusy(false);
             Throwable error = task.getException();
@@ -176,18 +190,15 @@ public class HomeController {
 
         Thread thread = new Thread(task);
         thread.setDaemon(true);  // don't keep the app running after the window closes
-        thread.start();
-        
+        thread.start();   
     }
 
     private void showResults(StudentProfile profile, RankingResult result) {
-        // TODO next step: open the results page instead of printing.
         System.out.println("Profile: " + profile);
         System.out.println("Tags: " + result.getTags());
         for (int i = 0; i < result.getRanked().size(); i++) {
             System.out.println((i + 1) + ". " + result.getRanked().get(i));
-        }
-        
+        }   
     }
 
     private void setBusy(boolean busy) {

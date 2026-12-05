@@ -10,15 +10,15 @@ public class CompletedCourse {
     }
 
     public Course getCourse() {
-        return course;
+        return this.course;
     }
 
     public String getGrade() {
-        return grade;
+        return this.grade;
     }
 
     @Override
     public String toString() {
-        return course.getCode() + " (" + grade + ")";
+        return course.getCode() + " (" + this.grade + ")";
     }
 }
